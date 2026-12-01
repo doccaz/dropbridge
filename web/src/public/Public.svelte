@@ -1,10 +1,333 @@
+<script>
+  import { onMount } from 'svelte'
+  import { ApiError } from '../lib/api.js'
+  import { publicApi, putChunk, fetchRange, downloadHref } from '../lib/net.js'
+  import { Uploader, Pool } from '../lib/uploader.js'
+  import { parallelDownload } from '../lib/downloader.js'
+  import { fmtBytes, fmtRate, fmtEta, fmtPct } from '../lib/format.js'
+
+  let phase = $state('loading') // loading | password | ready | closed
+  let message = $state('')
+  let me = $state(null)
+  let password = $state('')
+  let busy = $state(false)
+
+  let cwd = $state('') // current folder (relative)
+  let entries = $state([])
+  let listError = $state('')
+
+  let over = $state(false)
+  let transfers = $state([]) // plain view-models
+  const live = new Map() // id -> {kind, job}
+  let nextId = 1
+  let pool = new Pool(4)
+  let dirInput
+  let fileInput
+
+  const crumbs = $derived(cwd ? cwd.split('/') : [])
+  const hasChromeSave = typeof window !== 'undefined' && 'showSaveFilePicker' in window
+  const PARALLEL_DL_MIN = 16 * 1024 * 1024
+
+  // ---- session -----------------------------------------------------------------
+  const tokenFromPath = () => (location.pathname.startsWith('/s/') ? decodeURIComponent(location.pathname.slice(3)) : '')
+
+  async function enter(pw) {
+    busy = true
+    message = ''
+    try {
+      const token = tokenFromPath()
+      me = token ? await publicApi('POST', '/api/session', { token, password: pw }) : await publicApi('GET', '/api/me')
+      if (token) history.replaceState(null, '', '/')
+      pool.setLimit(me.parallel)
+      phase = 'ready'
+      password = ''
+      if (me.canDownload) await load('')
+    } catch (e) {
+      handleEnterError(e)
+    } finally {
+      busy = false
+    }
+  }
+
+  function handleEnterError(e) {
+    const s = e instanceof ApiError ? e.status : 0
+    if (s === 401 && tokenFromPath()) {
+      phase = 'password'
+      message = password ? 'Wrong password.' : ''
+    } else if (s === 401) {
+      phase = 'closed'
+      message = 'Open the link you were given to start.'
+    } else if (s === 404) {
+      phase = 'closed'
+      message = 'This link was not found. Check that you copied the whole address.'
+    } else if (s === 410) {
+      phase = 'closed'
+      message = e.message || 'This link is no longer available.'
+    } else if (s === 429) {
+      phase = 'password'
+      message = 'Too many attempts. Please wait a few minutes and try again.'
+    } else {
+      phase = 'closed'
+      message = 'Could not reach the server. Check your connection and reload.'
+    }
+  }
+
+  onMount(() => enter(''))
+
+  // ---- browsing ----------------------------------------------------------------
+  async function load(path) {
+    listError = ''
+    try {
+      entries = await publicApi('GET', '/api/files?path=' + encodeURIComponent(path))
+      cwd = path
+    } catch (e) {
+      listError = e.message || 'Could not list this folder.'
+      if (e.status === 401 || e.status === 410) sessionEnded()
+    }
+  }
+  const join = (a, b) => (a ? a + '/' + b : b)
+  const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
+
+  function sessionEnded() {
+    phase = 'closed'
+    message = 'Your session ended. Open your link again to continue.'
+  }
+
+  // ---- transfers ---------------------------------------------------------------
+  let raf = 0
+  function sync() {
+    if (raf) return
+    raf = requestAnimationFrame(() => {
+      raf = 0
+      transfers = transfers.map((t) => {
+        const l = live.get(t.id)
+        if (!l) return t
+        if (l.kind === 'up') {
+          const u = l.job
+          return { ...t, state: u.state, done: u.bytesDone, speed: u.speed, eta: u.eta, error: u.error?.message || '', final: u.finalName, sessionLost: u.sessionLost }
+        }
+        return { ...t, ...l.view }
+      })
+      if (transfers.some((t) => t.sessionLost)) sessionEnded()
+    })
+  }
+
+  function addUpload(file, relPath) {
+    const id = nextId++
+    const u = new Uploader({ file, relPath, api: publicApi, putChunk, pool, onChange: sync })
+    live.set(id, { kind: 'up', job: u })
+    transfers = [...transfers, { id, kind: 'up', name: relPath, size: file.size, state: 'queued', done: 0, speed: 0, eta: Infinity, error: '' }]
+    u.run().then(() => {
+      sync()
+      if (u.state === 'done' && me.canDownload) load(cwd)
+    })
+  }
+
+  function addFiles(list, prefix = cwd) {
+    for (const f of list) addUpload(f, join(prefix, f.webkitRelativePath || f.name))
+  }
+
+  // Recursively collect files from a drag-and-drop (supports folders).
+  async function collect(items) {
+    const out = []
+    const walk = async (entry, base) => {
+      if (entry.isFile) {
+        const file = await new Promise((res, rej) => entry.file(res, rej))
+        out.push({ file, path: base + entry.name })
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader()
+        for (;;) {
+          const batch = await new Promise((res, rej) => reader.readEntries(res, rej))
+          if (!batch.length) break
+          for (const e of batch) await walk(e, base + entry.name + '/')
+        }
+      }
+    }
+    for (const it of items) {
+      const entry = it.webkitGetAsEntry?.()
+      if (entry) await walk(entry, '')
+    }
+    return out
+  }
+
+  async function onDrop(ev) {
+    ev.preventDefault()
+    over = false
+    if (!me?.canUpload) return
+    const items = [...(ev.dataTransfer.items || [])]
+    if (items.length && items[0].webkitGetAsEntry) {
+      for (const { file, path } of await collect(items)) addUpload(file, join(cwd, path))
+    } else addFiles([...ev.dataTransfer.files])
+  }
+
+  async function download(e) {
+    const path = join(cwd, e.name)
+    if (!hasChromeSave || e.size < PARALLEL_DL_MIN) {
+      location.href = downloadHref(path) // the browser's own download manager
+      return
+    }
+    let handle
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: e.name })
+    } catch {
+      return // user cancelled the dialog
+    }
+    const id = nextId++
+    const ctrl = new AbortController()
+    const view = { state: 'uploading', done: 0, speed: 0, eta: Infinity, error: '' }
+    const rec = { kind: 'down', job: ctrl, view }
+    live.set(id, rec)
+    transfers = [...transfers, { id, kind: 'down', name: e.name, size: e.size, ...view }]
+    const w = await handle.createWritable()
+    const t0 = performance.now()
+    let last = [t0, 0]
+    try {
+      await parallelDownload({
+        size: e.size, chunkSize: Math.min(me.chunkSize, 8 * 1024 * 1024), parallel: me.parallel, signal: ctrl.signal,
+        fetchRange: (s, en, o) => fetchRange(path, s, en, o), writable: w,
+        onProgress: (n) => {
+          const now = performance.now()
+          if (now - last[0] > 500) { rec.view = { ...rec.view, speed: ((n - last[1]) / (now - last[0])) * 1000 }; last = [now, n] }
+          rec.view = { ...rec.view, done: n, eta: rec.view.speed > 0 ? (e.size - n) / rec.view.speed : Infinity }
+          sync()
+        },
+      })
+      await w.close()
+      rec.view = { ...rec.view, state: 'done', done: e.size }
+    } catch (err) {
+      await w.abort().catch(() => {})
+      rec.view = { ...rec.view, state: err?.name === 'AbortError' ? 'canceled' : 'error', error: err?.message || 'Download failed' }
+      if (err?.status === 401 || err?.status === 410) sessionEnded()
+    }
+    sync()
+  }
+
+  const control = (t, what) => {
+    const l = live.get(t.id)
+    if (!l) return
+    if (l.kind === 'down') return what === 'cancel' && l.job.abort()
+    if (what === 'pause') l.job.pause()
+    if (what === 'resume') l.job.resume()
+    if (what === 'cancel') l.job.cancel()
+  }
+
+  function retry(t) {
+    const l = live.get(t.id)
+    if (l?.kind !== 'up') return
+    const u = new Uploader({ file: l.job.file, relPath: l.job.relPath, api: publicApi, putChunk, pool, onChange: sync })
+    live.set(t.id, { kind: 'up', job: u })
+    u.run().then(sync)
+    sync()
+  }
+
+  const clearFinished = () => {
+    transfers = transfers.filter((t) => {
+      const keep = !['done', 'canceled'].includes(t.state)
+      if (!keep) live.delete(t.id)
+      return keep
+    })
+  }
+
+  const active = $derived(transfers.filter((t) => !['done', 'error', 'canceled'].includes(t.state)))
+  const totalSize = $derived(transfers.reduce((a, t) => a + t.size, 0))
+  const totalDone = $derived(transfers.reduce((a, t) => a + (t.state === 'done' ? t.size : t.done), 0))
+  const totalSpeed = $derived(active.reduce((a, t) => a + (t.speed || 0), 0))
+  const barClass = (t) => ({ done: 'done', error: 'err', paused: 'paused' })[t.state] || ''
+</script>
+
 <main>
   <header>
     <img src="/logo.svg" alt="" />
-    <h1>dropbridge</h1>
+    <h1 class="grow">{me?.label || 'dropbridge'}</h1>
+    {#if me}<span class="badge">{me.canUpload && me.canDownload ? 'send & receive' : me.canUpload ? 'upload only' : 'download only'}</span>{/if}
   </header>
-  <div class="card">
-    <p>Secure file transfer.</p>
-    <p class="muted">Open the link you were given to upload or download files.</p>
-  </div>
+
+  {#if phase === 'loading'}
+    <p class="muted">Connecting…</p>
+  {:else if phase === 'closed'}
+    <div class="card"><p>{message}</p></div>
+  {:else if phase === 'password'}
+    <form class="card" onsubmit={(e) => { e.preventDefault(); enter(password) }}>
+      <p>This link is protected. Enter the password you were given.</p>
+      {#if message}<p class="err" role="alert">{message}</p>{/if}
+      <div class="row">
+        <input class="grow" type="password" placeholder="Password" bind:value={password} autocomplete="current-password" />
+        <button class="primary" disabled={busy || !password}>Open</button>
+      </div>
+    </form>
+  {:else}
+    {#if me.canUpload}
+      <div class="drop" class:over role="region" aria-label="Upload files"
+        ondragover={(e) => { e.preventDefault(); over = true }} ondragleave={() => (over = false)} ondrop={onDrop}>
+        <p><strong>Drop files or folders here</strong> to upload{cwd ? ` into “${cwd}”` : ''}</p>
+        <p>
+          <button onclick={() => fileInput.click()}>Choose files</button>
+          <button onclick={() => dirInput.click()}>Choose a folder</button>
+        </p>
+        <input bind:this={fileInput} type="file" multiple hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
+        <input bind:this={dirInput} type="file" webkitdirectory hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
+        {#if me.maxBytes}<p class="muted">Quota: {fmtBytes(me.usedBytes)} of {fmtBytes(me.maxBytes)} used</p>{/if}
+        {#if me.rateKbps}<p class="muted">Transfers are limited to {fmtBytes(me.rateKbps * 1024)}/s</p>{/if}
+      </div>
+    {/if}
+
+    {#if me.canDownload}
+      <h2>Files</h2>
+      <div class="card files">
+        <div class="crumbs">
+          <button onclick={() => load('')}>Home</button>
+          {#each crumbs as c, i}<span>/</span><button onclick={() => load(crumbPath(i))}>{c}</button>{/each}
+        </div>
+        {#if listError}<p class="err">{listError}</p>{/if}
+        {#each entries as e (e.name)}
+          <div class="row">
+            {#if e.dir}
+              <button class="grow dir" style="text-align:left;border:0" onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
+            {:else}
+              <span class="grow">{e.name}</span>
+              <span class="muted">{fmtBytes(e.size)}</span>
+              <button onclick={() => download(e)}>Download</button>
+            {/if}
+          </div>
+        {:else}
+          <p class="muted">This folder is empty.</p>
+        {/each}
+      </div>
+    {/if}
+  {/if}
 </main>
+
+{#if transfers.length}
+  <aside class="tray" aria-label="Transfers">
+    <h3>
+      <span class="grow">{active.length ? `${active.length} in progress` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
+      {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}
+      <button class="icon" onclick={clearFinished}>Clear finished</button>
+    </h3>
+    <div class="bar {active.length ? '' : 'done'}"><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
+    {#each transfers as t (t.id)}
+      <div class="t">
+        <div class="top">
+          <span class="name" title={t.name}>{t.kind === 'up' ? '↑' : '↓'} {t.name}</span>
+          {#if t.kind === 'up' && ['uploading', 'starting'].includes(t.state)}<button class="icon" onclick={() => control(t, 'pause')}>Pause</button>{/if}
+          {#if t.state === 'paused'}<button class="icon" onclick={() => control(t, 'resume')}>Resume</button>{/if}
+          {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)}>Retry</button>{/if}
+          {#if !['done', 'error', 'canceled'].includes(t.state)}<button class="icon danger" onclick={() => control(t, 'cancel')}>Cancel</button>{/if}
+        </div>
+        <div class="bar {barClass(t)}"><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
+        <div class="meta">
+          {#if t.state === 'error'}
+            <span class="err">{t.error || 'Failed'}</span>
+          {:else if t.state === 'done'}
+            <span>Done{t.final && t.final !== t.name ? ` — saved as ${t.final}` : ''}</span>
+          {:else if t.state === 'canceled'}
+            <span>Canceled</span>
+          {:else}
+            <span>{fmtBytes(t.done)} / {fmtBytes(t.size)}{t.state === 'paused' ? ' — paused' : ''}</span>
+            <span>{fmtRate(t.speed)} · {fmtEta(t.eta)}</span>
+          {/if}
+        </div>
+      </div>
+    {/each}
+  </aside>
+{/if}

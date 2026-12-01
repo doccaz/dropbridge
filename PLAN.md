@@ -85,3 +85,23 @@ Tested locally on loopback only (not representative of WAN performance).
 8. No browser confirm() dialogs in the admin UI (inline confirmation).
 9. Final verification needs the real tunnel (413 / 524 cannot be produced on loopback): >100 MB file,
    low throttle with 4 parallel chunks, browser refresh mid-upload.
+
+## Status after step 2 (2026-12-01)
+Done and tested locally (Go: -race + mutation checks on auth/jail/mode/quota paths; web: vitest):
+- Admin: folders, share links (mode, sub-path, password, expiry, quota, rate), global bandwidth, inline confirms.
+- Customer: /s/<token> -> HttpOnly cookie session, browse, Range download (parallel save-to-disk on Chromium
+  for files >= 16 MiB), resumable parallel chunked upload with tray (pause/resume/cancel/retry, speed, ETA),
+  folder upload, throttling shared per link + global, chunk plan keeps requests under CF's 125 s timeout.
+- Bugs caught by tests along the way: oversized chunk reported by MaxBytesReader as an error was accepted;
+  UI handler overrode Cache-Control: no-store on /s/<token>.
+- os.Root never follows absolute symlinks (even inside the share): such entries are hidden. NAS shares with
+  absolute symlinks will not show them.
+
+Still to do:
+1. Real-tunnel verification (needs the CNAME/tunnel recreated): >100 MB file, low per-link rate with 4 parallel
+   chunks (524 check), browser refresh mid-upload to prove resume. Tear down afterwards.
+2. Whole-file SHA-256 shown after upload; folder download as streaming ZIP; Firefox parallel download
+   (service-worker streaming); previews.
+3. Packaging: Dockerfile (golang:1.26), compose with cloudflared, Harvester manifests, GitHub Actions
+   (setup-go with go-version-file), audit log, instance auto-shutdown timer, landing page for categorization.
+4. Decide GOTOOLCHAIN for plain `go` in the user's shell (system Go is 1.24, module needs 1.26).

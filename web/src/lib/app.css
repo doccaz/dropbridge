@@ -16,3 +16,20 @@ input[type=text], input[type=password] { font:inherit; padding:.4rem .6rem; bord
 .err { color:#b3261e; margin:.5rem 0 } .crumbs { display:flex; gap:.25rem; flex-wrap:wrap; margin-bottom:.5rem }
 .crumbs button { border:0; padding:.1rem .3rem; text-decoration:underline }
 .pill { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#e8f0fe; color:var(--blue) }
+
+/* customer page */
+.bar { height:8px; background:#e6ebf2; border-radius:99px; overflow:hidden }
+.bar > i { display:block; height:100%; background:var(--blue); transition:width .15s linear }
+.bar.done > i { background:#1a7f37 } .bar.err > i { background:#b3261e } .bar.paused > i { background:#9a7b00 }
+.drop { border:2px dashed #9fb1c7; border-radius:14px; padding:1.5rem; text-align:center; color:var(--muted); background:#fff }
+.drop.over { border-color:var(--blue); background:#eef4ff }
+.tray { position:fixed; right:1rem; bottom:1rem; width:min(460px, calc(100vw - 2rem)); max-height:55vh; overflow:auto; background:#fff;
+  border:1px solid var(--line); border-radius:14px; box-shadow:0 8px 30px rgba(11,61,145,.18); padding:.75rem }
+.tray h3 { margin:.1rem 0 .5rem; font-size:.95rem; display:flex; gap:.5rem; align-items:center }
+.t { padding:.45rem 0; border-top:1px solid var(--line) } .t:first-of-type { border-top:0 }
+.t .top { display:flex; gap:.5rem; align-items:center } .t .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.t .meta { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:.25rem }
+.icon { padding:.1rem .45rem; border-radius:6px; font-size:12px }
+.files .row { cursor:default } .files .dir { cursor:pointer; font-weight:600 }
+.badge { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#eef4ff; color:var(--blue) }
+a.btn { display:inline-block; text-decoration:none; font:inherit; padding:.35rem .8rem; border-radius:8px; border:1px solid var(--blue); color:var(--blue) }
