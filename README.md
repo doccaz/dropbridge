@@ -44,10 +44,19 @@ In every case, point the tunnel's public hostname at the app's public port (`htt
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
 | `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
 | `--upload-ttl` | | `24h` |
+| `--close-after` | `DROPBRIDGE_CLOSE_AFTER` | none (e.g. `72h`: stop serving customers this long after the first start) |
 | `--healthcheck` | | probe `/healthz` and exit (used by the image) |
 
 `--trusted-proxies` must list the address range of whatever sits in front (the tunnel); the client IP is read from
 `CF-Connecting-IP` / `X-Forwarded-For` only for those peers.
+
+## Closing and activity log
+
+`--close-after` is a safety net for a temporary server: it sets a deadline once, on the first start (restarts never
+extend it). Closing is a gate, not an exit, so restart policies do not bring it back: customers get a "closed"
+message, `/healthz` stays green, and nothing is deleted. The admin page can extend, close now or reopen at any time.
+The admin page also shows an activity log (link opened, wrong passwords, downloads, uploads, admin changes). Link
+tokens and passwords are never written to it.
 
 ## Develop
 

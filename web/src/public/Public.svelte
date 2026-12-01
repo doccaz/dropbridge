@@ -63,6 +63,9 @@
     } else if (s === 410) {
       phase = 'closed'
       message = e.message || 'This link is no longer available.'
+    } else if (s === 503) {
+      phase = 'closed'
+      message = 'This share has been closed by the sender. Ask them to reopen it if you still need it.'
     } else if (s === 429) {
       phase = 'password'
       message = 'Too many attempts. Please wait a few minutes and try again.'
@@ -72,7 +75,17 @@
     }
   }
 
-  onMount(() => enter(''))
+  // heads-up when the server is about to stop serving
+  let now = $state(Date.now())
+  const closesIn = $derived.by(() => {
+    const t = me?.closesAt ? Date.parse(me.closesAt) : 0
+    return t > 0 && !me.closesAt.startsWith('0001') ? t - now : Infinity
+  })
+  onMount(() => {
+    const tick = setInterval(() => (now = Date.now()), 30000)
+    enter('')
+    return () => clearInterval(tick)
+  })
 
   // ---- browsing ----------------------------------------------------------------
   async function load(path) {
@@ -256,6 +269,9 @@
       </div>
     </form>
   {:else}
+    {#if closesIn < 60 * 60 * 1000}
+      <p class="notice" role="status">This share closes in about {Math.max(1, Math.round(closesIn / 60000))} min. Finish your transfers before then.</p>
+    {/if}
     {#if me.canUpload}
       <div class="drop" class:over role="region" aria-label="Upload files"
         ondragover={(e) => { e.preventDefault(); over = true }} ondragleave={() => (over = false)} ondrop={onDrop}>

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/doccaz/dropbridge/internal/safefs"
 	"github.com/doccaz/dropbridge/internal/store"
@@ -39,13 +41,31 @@ type AdminConfig struct {
 	UI           http.Handler
 	OnRevoke     func(linkID int64) // optional: called after a link is revoked
 	Throttle     *throttle.Group    // optional: enables the global bandwidth setting
+	Gate         *Gate              // optional: enables the closing-time controls
+	Now          func() time.Time   // test hook; defaults to time.Now
 }
 
 type admin struct{ AdminConfig }
 
 func NewAdmin(c AdminConfig) http.Handler { return newAdmin(c).handler() }
 
-func newAdmin(c AdminConfig) *admin { return &admin{c} }
+func newAdmin(c AdminConfig) *admin {
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	return &admin{c}
+}
+
+// audit records an admin action. Admin requests come from the operator, so the peer address is logged as is.
+func (a *admin) audit(r *http.Request, linkID int64, event, detail string, bytes int64) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if err := a.Store.AddAudit(store.AuditEvent{Time: a.Now(), LinkID: linkID, IP: host, Event: event, Detail: detail, Bytes: bytes}); err != nil {
+		log.Printf("audit: %v", err)
+	}
+}
 
 func (a *admin) handler() http.Handler {
 	c := a.AdminConfig
@@ -57,6 +77,9 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/browse", a.auth(a.browse))
 	mux.Handle("GET /api/settings", a.auth(a.getSettings))
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
+	mux.Handle("GET /api/audit", a.auth(a.listAudit))
+	mux.Handle("GET /api/closing", a.auth(a.getClosing))
+	mux.Handle("POST /api/closing", a.auth(a.postClosing))
 	mux.Handle("GET /api/links", a.auth(a.listLinks))
 	mux.Handle("POST /api/links", a.auth(a.createLink))
 	mux.Handle("DELETE /api/links/{id}", a.auth(a.revokeLink))
@@ -148,6 +171,7 @@ func (a *admin) addRoot(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	default:
+		a.audit(r, 0, "root_add", root.Name, 0)
 		writeJSON(w, http.StatusCreated, root)
 	}
 }
@@ -170,6 +194,7 @@ func (a *admin) deleteRoot(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	default:
+		a.audit(r, 0, "root_remove", "folder "+strconv.FormatInt(id, 10), 0)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -243,5 +268,6 @@ func (a *admin) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Throttle.SetGlobal(in.GlobalKbps)
+	a.audit(r, 0, "bandwidth", strconv.FormatInt(in.GlobalKbps, 10)+" KiB/s", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"globalKbps": in.GlobalKbps})
 }

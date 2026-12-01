@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -43,6 +44,7 @@ type PublicConfig struct {
 	Now            func() time.Time
 	Attempts       *auth.Limiter // failed password / unknown-token attempts per client IP
 	ChunkCap       int64         // optional upper bound on the advertised chunk size (smaller is always safe)
+	Gate           *Gate         // optional: when closed, /s/* and /api/* are refused (health stays up)
 }
 
 type public struct {
@@ -78,7 +80,32 @@ func NewPublic(c PublicConfig) http.Handler {
 	if c.UI != nil {
 		mux.Handle("/", c.UI)
 	}
-	return headers(mux)
+	return headers(p.gated(mux))
+}
+
+// gated refuses customer traffic once the gate is closed. /healthz and static assets stay available so
+// container health checks keep passing and a closed server does not get restarted in a loop.
+func (p *public) gated(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p.Gate != nil && p.Gate.Closed(p.Now()) {
+			switch {
+			case strings.HasPrefix(r.URL.Path, "/api/"):
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "closed"})
+				return
+			case strings.HasPrefix(r.URL.Path, "/s/"):
+				http.Error(w, "This share has been closed.", http.StatusGone)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// audit records an event; a failing audit write is logged but must never fail the customer's request.
+func (p *public) audit(r *http.Request, linkID int64, event, detail string, bytes int64) {
+	if err := p.Store.AddAudit(store.AuditEvent{Time: p.Now(), LinkID: linkID, IP: p.clientIP(r), Event: event, Detail: detail, Bytes: bytes}); err != nil {
+		log.Printf("audit: %v", err)
+	}
 }
 
 func headers(next http.Handler) http.Handler {
@@ -218,6 +245,7 @@ type meView struct {
 	MaxBytes    int64     `json:"maxBytes"`
 	UsedBytes   int64     `json:"usedBytes"`
 	ExpiresAt   time.Time `json:"expiresAt"`
+	ClosesAt    time.Time `json:"closesAt"` // zero when the server has no closing time
 }
 
 func (p *public) effectiveRate(l store.Link) int64 {
@@ -238,7 +266,11 @@ func (p *public) plan(l store.Link) transfer.Plan {
 
 func (p *public) meOf(s *session) meView {
 	plan := p.plan(s.link)
-	return meView{Label: s.link.Label, CanUpload: s.link.CanUpload(s.root), CanDownload: s.link.CanDownload(s.root),
+	var closes time.Time
+	if p.Gate != nil {
+		closes = p.Gate.ClosesAt()
+	}
+	return meView{ClosesAt: closes, Label: s.link.Label, CanUpload: s.link.CanUpload(s.root), CanDownload: s.link.CanDownload(s.root),
 		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
 		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt}
 }
@@ -266,6 +298,7 @@ func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
 	l, root, err := p.Store.LinkByToken(in.Token)
 	if err != nil {
 		p.Attempts.Fail(ip)
+		p.audit(r, 0, "unknown_token", "", 0)
 		http.Error(w, "link not found", http.StatusNotFound)
 		return
 	}
@@ -279,10 +312,12 @@ func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if l.HasPassword && !auth.VerifyPassword(l.PasswordHash, in.Password) {
 		p.Attempts.Fail(ip)
+		p.audit(r, l.ID, "password_fail", "", 0)
 		http.Error(w, "wrong password", http.StatusUnauthorized)
 		return
 	}
 	p.Attempts.Success(ip)
+	p.audit(r, l.ID, "session_start", "", 0)
 	p.issue(w, r, l)
 	s := &session{link: l, root: root}
 	writeJSON(w, http.StatusOK, p.meOf(s))
@@ -347,6 +382,10 @@ func (p *public) download(w http.ResponseWriter, r *http.Request, s *session) {
 	name := rel[strings.LastIndex(rel, "/")+1:]
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	// parallel downloads fetch many ranges of one file: record only the request that starts at byte 0
+	if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
+		p.audit(r, s.link.ID, "download", rel, st.Size())
+	}
 	http.ServeContent(throttledWriter{w, s.lim.Writer(r.Context(), w)}, r, name, st.ModTime(), f)
 }
 
@@ -503,6 +542,7 @@ func (p *public) uploadComplete(w http.ResponseWriter, r *http.Request, s *sessi
 		return
 	}
 	p.Store.DeleteUpload(u.ID) // bytes stay counted against the quota
+	p.audit(r, s.link.ID, "upload_complete", final, u.Size)
 	writeJSON(w, http.StatusOK, map[string]any{"name": final, "size": u.Size})
 }
 
@@ -518,6 +558,7 @@ func (p *public) uploadAbort(w http.ResponseWriter, r *http.Request, s *session)
 	}
 	p.Store.ReleaseBytes(s.link.ID, u.Size)
 	p.Store.DeleteUpload(u.ID)
+	p.audit(r, s.link.ID, "upload_abort", u.RelPath, 0)
 	w.WriteHeader(http.StatusNoContent)
 }
 

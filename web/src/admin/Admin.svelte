@@ -10,6 +10,12 @@
   let links = $state([])
   let globalKbps = $state(0)
   let globalInput = $state('0')
+  let closing = $state(null) // { closesAt, closed, now }
+  let audit = $state([])
+  let auditMore = $state(false)
+  let showAudit = $state(false)
+  let tick = $state(Date.now())
+  setInterval(() => (tick = Date.now()), 1000)
   let baseUrl = $state(localStorage.getItem('dropbridge.baseUrl') || '')
 
   // folder picker
@@ -52,7 +58,37 @@
       const s = await api('GET', '/api/settings')
       globalKbps = s.globalKbps
       globalInput = String(s.globalKbps)
+      closing = await api('GET', '/api/closing').catch(() => null)
+      if (showAudit) await loadAudit(false)
     })
+
+  // ---- closing time and audit log ---------------------------------------------------
+  const noDeadline = (c) => !c || !c.closesAt || c.closesAt.startsWith('0001')
+  function countdown(c, now) {
+    if (noDeadline(c)) return 'never closes'
+    const ms = Date.parse(c.closesAt) - now
+    if (ms <= 0) return 'closed'
+    const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24)
+    return 'closes in ' + (d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m ${Math.floor(ms / 1000) % 60}s`)
+  }
+  async function setClosing(action, minutes) {
+    const c = await guard(() => api('POST', '/api/closing', { action, ...(minutes ? { minutes } : {}) }))
+    if (c) { closing = c; notice = action === 'close' ? 'The public side is closed.' : 'Closing time updated.' }
+  }
+  async function loadAudit(more) {
+    const before = more && audit.length ? audit.at(-1).id : 0
+    const page = await guard(() => api('GET', '/api/audit?limit=50' + (before ? '&before=' + before : '')))
+    if (page) { audit = more ? [...audit, ...page] : page; auditMore = page.length === 50 }
+  }
+  async function toggleAudit() {
+    showAudit = !showAudit
+    if (showAudit) await loadAudit(false)
+  }
+  const EVENT_LABEL = {
+    session_start: 'opened link', password_fail: 'wrong password', unknown_token: 'unknown link', download: 'downloaded',
+    upload_complete: 'uploaded', upload_abort: 'upload canceled', link_create: 'link created', link_revoke: 'link revoked',
+    root_add: 'folder shared', root_remove: 'folder removed', bandwidth: 'bandwidth changed', closing: 'closing time',
+  }
 
   async function saveGlobal() {
     const ok = await guard(() => api('PUT', '/api/settings', { globalKbps: Number(globalInput) || 0 }))
@@ -268,6 +304,53 @@
         </div>
       </div>
     {/if}
+
+    <h2>Availability</h2>
+    <div class="card">
+      {#if closing}
+        <p>
+          <strong>{closing.closed ? 'Closed' : 'Open'}</strong> ·
+          {countdown(closing, tick)}{#if !noDeadline(closing)} <span class="muted">({new Date(closing.closesAt).toLocaleString()})</span>{/if}
+        </p>
+        <div class="row">
+          <button onclick={() => setClosing('extend', 60)}>+1 hour</button>
+          <button onclick={() => setClosing('extend', 24 * 60)}>+1 day</button>
+          <button onclick={() => setClosing('set', 60)}>Close in 1 hour</button>
+          <button onclick={() => setClosing('never')}>{closing.closed ? 'Reopen (no deadline)' : 'Never close'}</button>
+          {#if !closing.closed}
+            {#if confirming === 'close'}
+              <button class="danger" onclick={() => { confirming = ''; setClosing('close') }}>Yes, close now</button>
+              <button onclick={() => (confirming = '')}>No</button>
+            {:else}
+              <button class="danger" onclick={() => (confirming = 'close')}>Close now</button>
+            {/if}
+          {/if}
+        </div>
+        <p class="muted">While closed, customers see a "closed" message; nothing is deleted and links work again once you reopen.</p>
+      {:else}
+        <p class="muted">Closing time is not available on this server.</p>
+      {/if}
+    </div>
+
+    <h2>Activity</h2>
+    <div class="card">
+      <p><button onclick={toggleAudit}>{showAudit ? 'Hide activity log' : 'Show activity log'}</button></p>
+      {#if showAudit}
+        {#each audit as a (a.id)}
+          <div class="row">
+            <span class="muted" style="min-width:11em">{new Date(a.time).toLocaleString()}</span>
+            <span class="grow"><strong>{EVENT_LABEL[a.event] || a.event}</strong>
+              {#if a.detail} · {a.detail}{/if}
+              {#if a.bytes} · {fmtBytes(a.bytes)}{/if}
+              {#if a.linkId} <span class="pill">link {a.linkId}</span>{/if}</span>
+            <span class="muted">{a.ip}</span>
+          </div>
+        {:else}
+          <p class="muted">Nothing recorded yet.</p>
+        {/each}
+        {#if auditMore}<p><button onclick={() => loadAudit(true)}>Load older</button></p>{/if}
+      {/if}
+    </div>
 
     <h2>Bandwidth</h2>
     <div class="card">

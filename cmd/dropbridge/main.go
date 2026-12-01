@@ -30,18 +30,26 @@ func env(key, def string) string {
 	return def
 }
 
+func envDuration(key string) time.Duration {
+	d, _ := time.ParseDuration(os.Getenv(key))
+	return d
+}
+
+const keepAuditEvents = 50000
+
 func main() {
 	cwd, _ := os.Getwd()
 	var (
-		dataDir   = flag.String("data-dir", env("DROPBRIDGE_DATA", "./dropbridge-data"), "directory for the state database")
-		parent    = flag.String("parent", env("DROPBRIDGE_PARENT", cwd), "only folders beneath this directory can be shared")
-		pubAddr   = flag.String("public-addr", env("DROPBRIDGE_PUBLIC_ADDR", ":8080"), "listen address for the public (customer-facing) server; put TLS/tunnel in front")
-		admAddr   = flag.String("admin-addr", env("DROPBRIDGE_ADMIN_ADDR", "127.0.0.1:8081"), "listen address for the admin server (keep on loopback)")
-		admHosts  = flag.String("admin-hosts", env("DROPBRIDGE_ADMIN_HOSTS", ""), "extra comma-separated Host names allowed on the admin port (e.g. a tailnet name)")
-		proxies   = flag.String("trusted-proxies", env("DROPBRIDGE_TRUSTED_PROXIES", "127.0.0.0/8,::1/128"), "comma-separated CIDRs of reverse proxies / tunnels whose CF-Connecting-IP / X-Forwarded-For is trusted")
-		uploadTTL = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
-		resetAdmn = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
-		health    = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
+		dataDir    = flag.String("data-dir", env("DROPBRIDGE_DATA", "./dropbridge-data"), "directory for the state database")
+		parent     = flag.String("parent", env("DROPBRIDGE_PARENT", cwd), "only folders beneath this directory can be shared")
+		pubAddr    = flag.String("public-addr", env("DROPBRIDGE_PUBLIC_ADDR", ":8080"), "listen address for the public (customer-facing) server; put TLS/tunnel in front")
+		admAddr    = flag.String("admin-addr", env("DROPBRIDGE_ADMIN_ADDR", "127.0.0.1:8081"), "listen address for the admin server (keep on loopback)")
+		admHosts   = flag.String("admin-hosts", env("DROPBRIDGE_ADMIN_HOSTS", ""), "extra comma-separated Host names allowed on the admin port (e.g. a tailnet name)")
+		proxies    = flag.String("trusted-proxies", env("DROPBRIDGE_TRUSTED_PROXIES", "127.0.0.0/8,::1/128"), "comma-separated CIDRs of reverse proxies / tunnels whose CF-Connecting-IP / X-Forwarded-For is trusted")
+		uploadTTL  = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
+		closeAfter = flag.Duration("close-after", envDuration("DROPBRIDGE_CLOSE_AFTER"), "stop serving customers this long after FIRST start (e.g. 72h); later restarts keep the deadline; change it in the admin UI")
+		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
+		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
 	)
 	flag.Parse()
 
@@ -107,9 +115,20 @@ func main() {
 		}
 	}
 
-	public := server.NewPublic(server.PublicConfig{Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
+	gate, err := server.NewGate(st)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := gate.Seed(*closeAfter, time.Now()); err != nil {
+		log.Fatal(err)
+	}
+	if t := gate.ClosesAt(); !t.IsZero() {
+		log.Printf("public side closes at %s", t.Format(time.RFC3339))
+	}
+
+	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
 	admin := server.NewAdmin(server.AdminConfig{Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
-		UI: ui.Handler("admin.html"), Throttle: limits, OnRevoke: limits.Forget})
+		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})
 
 	bg, cancelBG := context.WithCancel(context.Background())
 	defer cancelBG()
@@ -121,6 +140,9 @@ func main() {
 				log.Printf("sweep: %v", err)
 			} else if n > 0 {
 				log.Printf("sweep: discarded %d abandoned uploads", n)
+			}
+			if err := st.TrimAudit(keepAuditEvents); err != nil {
+				log.Printf("audit trim: %v", err)
 			}
 			select {
 			case <-bg.Done():

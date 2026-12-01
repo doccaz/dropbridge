@@ -119,6 +119,7 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	default:
+		a.audit(r, l.ID, "link_create", l.Label+" ("+string(l.Mode)+" on "+root.Name+")", 0)
 		writeJSON(w, http.StatusCreated, a.viewOf(l, root.Name))
 	}
 }
@@ -135,6 +136,7 @@ func (a *admin) revokeLink(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	default:
+		a.audit(r, id, "link_revoke", "", 0)
 		if a.OnRevoke != nil {
 			a.OnRevoke(id)
 		}

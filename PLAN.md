@@ -130,3 +130,30 @@ Still to do:
   but NOT yet run against a real tunnel/cluster.
 - .github/workflows/ci.yml: tests (vitest, go -race) then multi-arch image push to ghcr.io on main/tags. Not yet run.
 - Open: first real CI run, cluster deployment test, SHARE_UID/fsGroup behaviour on the user's NFS shares.
+
+## Audit log + closing time (2026-12-01)
+- Migration v3 `audit` (no FK on link_id, trimmed to the newest 50k rows by the 10-minute sweeper). Events: session_start,
+  password_fail, unknown_token (stops once the per-IP limiter blocks), download (once per file: only the request without
+  Range or starting at byte 0), upload_complete (stored name, size), upload_abort, link_create/revoke, root_add/remove,
+  bandwidth, closing. Never stores tokens or passwords; a failing audit write only logs.
+- Closing = `Gate` (setting `public_closes_at`), not process exit. Closed: /s/* 410, /api/* 503 {"error":"closed"},
+  /healthz stays 200. `--close-after` seeds it once; an explicit "never" survives restarts. Admin: GET/POST /api/closing
+  (set|extend|close|never), GET /api/audit (paged). UI: Availability + Activity cards, customer countdown banner.
+- Mutation-checked: download dedup, healthz exemption, password_fail logging. Smoke-tested with a real binary.
+
+## Roadmap additions (requested 2026-12-01, after the current items)
+1. **Complete UI/UX evaluation** of both pages: heuristic review, keyboard/screen-reader/contrast (WCAG AA), mobile and
+   narrow widths, empty/error/closed/expired states, large-folder behaviour, Edge/Chrome/Firefox parity, first-run
+   experience. Output: a prioritised findings list before any restyling.
+2. **Visual overhaul**: elegant but simple. One small design system (tokens for colour, type, spacing, radius, motion;
+   light and dark), a calmer layout, consistent components, no new heavy dependencies. Driven by the evaluation above.
+3. **About tab/page** in the admin UI showing the project name and logo, version/commit (inject via ldflags; the
+   Dockerfile already has a VERSION arg), links, licence, and a short description. Show the name/logo subtly on the
+   customer page too.
+4. **Favicon**: derive from the logo (SVG favicon plus PNG/ICO and apple-touch sizes), served on both listeners.
+5. **File operations for administrators**: rename, move, delete (and new folder) on shared folders, from the admin
+   UI only; customers keep upload/download. Design for later RBAC without building it: route every operation through
+   one authorisation point that takes an actor and a named permission (e.g. files.rename, files.move, files.delete),
+   with today's single admin token holding all permissions, and record the actor in the audit log. Deletes confirm
+   inline, prefer a trash/undo window over immediate removal, and stay inside os.Root like everything else.
+   Users, roles and permissions themselves are out of scope for now.

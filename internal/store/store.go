@@ -66,6 +66,16 @@ var migrations = []string{
 		updated_at INTEGER NOT NULL,
 		UNIQUE (link_id, resume_key)
 	);`,
+	// v3: audit trail (no foreign key on link_id: events outlive their links)
+	`CREATE TABLE audit (
+		id      INTEGER PRIMARY KEY AUTOINCREMENT,
+		ts      INTEGER NOT NULL,
+		link_id INTEGER NOT NULL DEFAULT 0,
+		ip      TEXT NOT NULL DEFAULT '',
+		event   TEXT NOT NULL,
+		detail  TEXT NOT NULL DEFAULT '',
+		bytes   INTEGER NOT NULL DEFAULT 0
+	);`,
 }
 
 func Open(path string) (*Store, error) {
