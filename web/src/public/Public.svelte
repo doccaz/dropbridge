@@ -262,6 +262,7 @@
     })
   }
 
+  const pausedCount = $derived(transfers.filter((t) => t.state === 'paused').length)
   const active = $derived(transfers.filter((t) => !['done', 'error', 'canceled'].includes(t.state)))
   const totalSize = $derived(transfers.reduce((a, t) => a + t.size, 0))
   const totalDone = $derived(transfers.reduce((a, t) => a + (t.state === 'done' ? t.size : t.done), 0))
@@ -339,15 +340,16 @@
 {#if transfers.length}
   <aside class="tray" aria-label="Transfers">
     <h3>
-      <span class="grow">{active.length ? `${active.length} in progress` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
+      <span class="grow">{active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
       {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}
       <button class="icon" onclick={clearFinished}>Clear finished</button>
     </h3>
     <div class="bar {active.length ? '' : 'done'}"><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
     {#each transfers as t (t.id)}
-      <div class="t">
+      <div class="t" class:is-paused={t.state === 'paused'}>
         <div class="top">
           <span class="name" title={t.name}>{t.kind === 'up' ? '↑' : '↓'} {t.name}</span>
+          {#if t.state === 'paused'}<span class="pill paused-pill" role="status">⏸ Paused</span>{/if}
           {#if t.kind === 'up' && ['uploading', 'starting'].includes(t.state)}<button class="icon" onclick={() => control(t, 'pause')}>Pause</button>{/if}
           {#if t.state === 'paused'}<button class="icon" onclick={() => control(t, 'resume')}>Resume</button>{/if}
           {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)}>Retry</button>{/if}
@@ -368,8 +370,13 @@
           {:else if t.state === 'canceled'}
             <span>Canceled</span>
           {:else}
-            <span>{fmtBytes(t.done)} / {fmtBytes(t.size)}{t.state === 'paused' ? ' — paused' : ''}</span>
-            <span>{fmtRate(t.speed)} · {fmtEta(t.eta)}</span>
+            {#if t.state === 'paused'}
+              <span class="paused-note">{fmtBytes(t.done)} of {fmtBytes(t.size)} sent — waiting for you to press Resume</span>
+              <span></span>
+            {:else}
+              <span>{fmtBytes(t.done)} / {fmtBytes(t.size)}</span>
+              <span>{fmtRate(t.speed)} · {fmtEta(t.eta)}</span>
+            {/if}
           {/if}
         </div>
       </div>

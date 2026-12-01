@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -311,5 +312,31 @@ func TestOpenStagedSurvivesFinalize(t *testing.T) {
 	}
 	if _, err := f.sp.OpenStaged("0000000000000000"); err == nil {
 		t.Fatal("a missing staging file must be an error")
+	}
+}
+
+// Finished uploads must be readable like any normal file (0644 subject to the umask), not the private
+// mode used for the hidden partial file. The staging directory itself stays private.
+func TestFinalizedFileModeFollowsUmask(t *testing.T) {
+	f := setup(t, "in")
+	const id = "0f0f0f0f0f0f0f0f"
+	f.sp.Stage(id, 3)
+	f.sp.WriteChunk(id, 0, strings.NewReader("abc"), 3)
+	if _, err := f.sp.Finalize(id, "mode.bin"); err != nil {
+		t.Fatal(err)
+	}
+	um := syscall.Umask(0)
+	syscall.Umask(um)
+	st, err := os.Stat(filepath.Join(f.dir, "in", "mode.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := os.FileMode(0o644) &^ os.FileMode(um); st.Mode().Perm() != want {
+		t.Fatalf("mode %v want %v (umask %04o)", st.Mode().Perm(), want, um)
+	}
+	f.sp.Stage("1f1f1f1f1f1f1f1f", 1)
+	d, err := os.Stat(filepath.Join(f.dir, "in", StagingDir))
+	if err != nil || d.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("staging dir must stay private: %v %v", d.Mode(), err)
 	}
 }

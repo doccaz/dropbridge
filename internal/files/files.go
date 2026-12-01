@@ -176,7 +176,7 @@ func (s *Space) Stage(id string, size int64) error {
 	if err := s.root.MkdirAll(StagingDir, 0o700); err != nil {
 		return err
 	}
-	f, err := s.root.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := s.root.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644) // the hidden staging dir is 0700; this becomes the final file mode
 	if err != nil {
 		return err
 	}
