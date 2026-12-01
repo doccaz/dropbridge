@@ -35,18 +35,26 @@ type AdminConfig struct {
 	TokenHash    string   // HashToken of the admin token
 	AllowedHosts []string // extra Host header values accepted (default: loopback only)
 	UI           http.Handler
+	OnRevoke     func(linkID int64) // optional: called after a link is revoked
 }
 
 type admin struct{ AdminConfig }
 
-func NewAdmin(c AdminConfig) http.Handler {
-	a := &admin{c}
+func NewAdmin(c AdminConfig) http.Handler { return newAdmin(c).handler() }
+
+func newAdmin(c AdminConfig) *admin { return &admin{c} }
+
+func (a *admin) handler() http.Handler {
+	c := a.AdminConfig
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.Handle("GET /api/roots", a.auth(a.listRoots))
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
 	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
 	mux.Handle("GET /api/browse", a.auth(a.browse))
+	mux.Handle("GET /api/links", a.auth(a.listLinks))
+	mux.Handle("POST /api/links", a.auth(a.createLink))
+	mux.Handle("DELETE /api/links/{id}", a.auth(a.revokeLink))
 	if c.UI != nil {
 		mux.Handle("/", c.UI)
 	}
@@ -145,9 +153,15 @@ func (a *admin) deleteRoot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	switch err := a.Store.DeleteRoot(id); {
+	del := a.Store.DeleteRoot
+	if r.URL.Query().Get("withLinks") == "1" {
+		del = a.Store.DeleteRootAndLinks
+	}
+	switch err := del(id); {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "not found", http.StatusNotFound)
+	case errors.Is(err, store.ErrInUse):
+		http.Error(w, "folder still has share links; remove them too", http.StatusConflict)
 	case err != nil:
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	default:

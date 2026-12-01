@@ -166,3 +166,23 @@ func TestRootDeleteBlockedByLinks(t *testing.T) {
 		t.Fatal("root must be gone")
 	}
 }
+
+func TestLinkByIDReflectsRootChanges(t *testing.T) {
+	s := open(t)
+	r := mkRoot(t, s, "docs", false)
+	l, _ := s.CreateLink(NewLink{Token: "a", RootID: r.ID, Mode: ModeBoth})
+	got, root, err := s.LinkByID(l.ID)
+	if err != nil || got.Token != "a" || root.ID != r.ID {
+		t.Fatalf("%+v %+v %v", got, root, err)
+	}
+	if _, _, err := s.LinkByID(999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+	if _, err := s.db.Exec(`UPDATE roots SET read_only=1 WHERE id=?`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, root, _ = s.LinkByID(l.ID)
+	if got.CanUpload(root) || !got.CanDownload(root) {
+		t.Fatal("a root turned read-only must block uploads for existing links")
+	}
+}

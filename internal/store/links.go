@@ -138,10 +138,9 @@ func scanLink(sc scanner) (Link, error) {
 	return l, nil
 }
 
-// LinkByToken returns the link and its root, regardless of link state; callers
-// must check Link.State.
-func (s *Store) LinkByToken(token string) (Link, Root, error) {
-	row := s.db.QueryRow(`SELECT `+linkCols+`, r.id,r.name,r.path,r.read_only,r.created_at FROM links l JOIN roots r ON r.id=l.root_id WHERE l.token=?`, token)
+const joinedCols = `SELECT ` + linkCols + `, r.id,r.name,r.path,r.read_only,r.created_at FROM links l JOIN roots r ON r.id=l.root_id`
+
+func scanJoined(row *sql.Row) (Link, Root, error) {
 	var l Link
 	var r Root
 	var mode string
@@ -157,6 +156,16 @@ func (s *Store) LinkByToken(token string) (Link, Root, error) {
 	l.ExpiresAt, l.Created, l.Revoked = fromUnix(exp), fromUnix(created), revoked != 0
 	r.ReadOnly, r.Created = rro != 0, fromUnix(rts)
 	return l, r, nil
+}
+
+// LinkByToken returns the link and its root, regardless of link state; callers
+// must check Link.State.
+func (s *Store) LinkByToken(token string) (Link, Root, error) {
+	return scanJoined(s.db.QueryRow(joinedCols+` WHERE l.token=?`, token))
+}
+
+func (s *Store) LinkByID(id int64) (Link, Root, error) {
+	return scanJoined(s.db.QueryRow(joinedCols+` WHERE l.id=?`, id))
 }
 
 func (s *Store) ListLinks() ([]Link, error) {

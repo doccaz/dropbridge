@@ -17,6 +17,7 @@ const tok = "s3cret-admin-token"
 
 type env struct {
 	h       http.Handler
+	admin   *admin
 	parent  string
 	outside string
 	st      *store.Store
@@ -40,7 +41,8 @@ func newEnv(t *testing.T, hosts ...string) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { e.st.Close() })
-	e.h = NewAdmin(AdminConfig{Store: e.st, Parent: e.parent, TokenHash: HashToken(tok), AllowedHosts: hosts})
+	e.admin = newAdmin(AdminConfig{Store: e.st, Parent: e.parent, TokenHash: HashToken(tok), AllowedHosts: hosts})
+	e.h = e.admin.handler()
 	return e
 }
 
