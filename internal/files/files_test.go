@@ -284,3 +284,32 @@ func TestWriteChunkRejectsOverflowSignalledByError(t *testing.T) {
 		t.Fatalf("overflow reported via read error must be ErrChunkSize, got %v", err)
 	}
 }
+
+// A descriptor opened before Finalize keeps reading the uploaded bytes even though the staging name is gone,
+// so a background hash cannot be confused by later renames or by a new file taking the name.
+func TestOpenStagedSurvivesFinalize(t *testing.T) {
+	f := setup(t, "in")
+	const id = "fedcba9876543210"
+	data := []byte("some uploaded bytes")
+	f.sp.Stage(id, int64(len(data)))
+	f.sp.WriteChunk(id, 0, bytes.NewReader(data), int64(len(data)))
+	h, err := f.sp.OpenStaged(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if _, err := f.sp.Finalize(id, "y.bin"); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(f.dir, "in", "y.bin")) // even deleted afterwards, the open descriptor reads the bytes
+	got, err := io.ReadAll(h)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("read %q, %v", got, err)
+	}
+	if _, err := f.sp.OpenStaged("../../etc/passwd"); err == nil {
+		t.Fatal("staged ids must be validated")
+	}
+	if _, err := f.sp.OpenStaged("0000000000000000"); err == nil {
+		t.Fatal("a missing staging file must be an error")
+	}
+}

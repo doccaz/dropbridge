@@ -302,3 +302,13 @@ func (s *Space) Sweep(keep func(id string) bool, olderThan time.Time) (int, erro
 	}
 	return n, nil
 }
+
+// OpenStaged opens the staging file of an upload for reading. The descriptor stays valid after Finalize,
+// which lets the server hash exactly the uploaded bytes in the background.
+func (s *Space) OpenStaged(id string) (*os.File, error) {
+	p, err := stagePath(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.root.Open(p)
+}

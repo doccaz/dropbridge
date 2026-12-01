@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -76,6 +78,7 @@ func NewPublic(c PublicConfig) http.Handler {
 	mux.Handle("POST /api/uploads", p.sess(p.uploadInit))
 	mux.Handle("PUT /api/uploads/{id}/{n}", p.sess(p.uploadChunk))
 	mux.Handle("POST /api/uploads/{id}/complete", p.sess(p.uploadComplete))
+	mux.Handle("GET /api/hash", p.sess(p.hash))
 	mux.Handle("DELETE /api/uploads/{id}", p.sess(p.uploadAbort))
 	if c.UI != nil {
 		mux.Handle("/", c.UI)
@@ -536,14 +539,107 @@ func (p *public) uploadComplete(w http.ResponseWriter, r *http.Request, s *sessi
 		return
 	}
 	defer sp.Close()
+	// open the staged bytes first: the descriptor survives Finalize and lets us hash exactly what was uploaded
+	staged, serr := sp.OpenStaged(u.ID)
 	final, err := sp.Finalize(u.ID, u.RelPath)
 	if err != nil {
+		if serr == nil {
+			staged.Close()
+		}
 		http.Error(w, "cannot finish upload", http.StatusInternalServerError)
 		return
+	}
+	if serr == nil {
+		if err := p.Store.AddPendingHash(s.link.ID, final, u.Size); err != nil {
+			staged.Close()
+			log.Printf("hash: %v", err)
+		} else {
+			go p.hashAsync(r, s.link.ID, final, staged)
+		}
 	}
 	p.Store.DeleteUpload(u.ID) // bytes stay counted against the quota
 	p.audit(r, s.link.ID, "upload_complete", final, u.Size)
 	writeJSON(w, http.StatusOK, map[string]any{"name": final, "size": u.Size})
+}
+
+// hashSlots bounds concurrent background hashing so a burst of big uploads cannot saturate the disk.
+var hashSlots = make(chan struct{}, 2)
+
+func (p *public) hashAsync(r *http.Request, linkID int64, rel string, f *os.File) {
+	defer f.Close()
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	sum, err := sumReader(f)
+	if err != nil {
+		log.Printf("hash %s: %v", rel, err)
+		p.Store.DeleteHash(linkID, rel)
+		return
+	}
+	if err := p.Store.SetHash(linkID, rel, sum); err != nil {
+		log.Printf("hash: %v", err)
+		return
+	}
+	p.audit(r, linkID, "file_hash", rel+" sha256:"+sum, 0)
+}
+
+func sumReader(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hash reports the SHA-256 of a file stored through this link's uploads.
+func (p *public) hash(w http.ResponseWriter, r *http.Request, s *session) {
+	rel, err := files.CleanRel(r.URL.Query().Get("path"))
+	if err != nil || rel == "" {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	h, err := p.Store.HashFor(s.link.ID, rel)
+	if err != nil {
+		http.Error(w, "no checksum for this file", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sha256": h.SHA256, "pending": h.SHA256 == "", "size": h.Size})
+}
+
+// ResumeHashes finishes checksums that were interrupted by a restart. Rows whose file is gone or whose size
+// no longer matches are dropped rather than guessed at.
+func ResumeHashes(ctx context.Context, st *store.Store) error {
+	pending, err := st.PendingHashes()
+	if err != nil {
+		return err
+	}
+	for _, h := range pending {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		l, root, err := st.LinkByID(h.LinkID)
+		if err != nil {
+			st.DeleteHash(h.LinkID, h.RelPath)
+			continue
+		}
+		sp, err := files.Open(root.Path, l.Subpath)
+		if err != nil {
+			continue // folder unavailable right now: keep the row for the next start
+		}
+		f, fi, err := sp.OpenFile(h.RelPath)
+		sp.Close()
+		if err != nil || fi.Size() != h.Size {
+			st.DeleteHash(h.LinkID, h.RelPath)
+			continue
+		}
+		sum, err := sumReader(f)
+		f.Close()
+		if err != nil {
+			st.DeleteHash(h.LinkID, h.RelPath)
+			continue
+		}
+		st.SetHash(h.LinkID, h.RelPath, sum)
+	}
+	return nil
 }
 
 func (p *public) uploadAbort(w http.ResponseWriter, r *http.Request, s *session) {

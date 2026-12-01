@@ -101,6 +101,26 @@
   const join = (a, b) => (a ? a + '/' + b : b)
   const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
 
+  // The server hashes finished uploads in the background; poll until the checksum is ready.
+  const hashing = new Set()
+  async function watchHash(t) {
+    hashing.add(t.id)
+    const set = (patch) => (transfers = transfers.map((x) => (x.id === t.id ? { ...x, ...patch } : x)))
+    for (let i = 0; i < 600; i++) {
+      try {
+        const h = await publicApi('GET', '/api/hash?path=' + encodeURIComponent(t.final))
+        if (!h.pending) return set({ sha: h.sha256 })
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 404) return // 404 can be a race right after completion
+      }
+      await new Promise((r) => setTimeout(r, i < 10 ? 500 : 3000))
+    }
+  }
+  $effect(() => {
+    for (const t of transfers) if (t.kind === 'up' && t.state === 'done' && t.final && !hashing.has(t.id)) watchHash(t)
+  })
+  const copyText = (text) => navigator.clipboard?.writeText(text).catch(() => {})
+
   function sessionEnded() {
     phase = 'closed'
     message = 'Your session ended. Open your link again to continue.'
@@ -336,6 +356,12 @@
             <span class="err">{t.error || 'Failed'}</span>
           {:else if t.state === 'done'}
             <span>Done{t.final && t.final !== t.name ? ` — saved as ${t.final}` : ''}</span>
+            {#if t.kind === 'up'}
+              {#if t.sha}
+                <span class="sha" title={t.sha}>SHA-256 <code>{t.sha.slice(0, 16)}…</code>
+                  <button class="icon" onclick={() => copyText(t.sha)}>Copy</button></span>
+              {:else}<span class="muted">calculating checksum…</span>{/if}
+            {/if}
           {:else if t.state === 'canceled'}
             <span>Canceled</span>
           {:else}

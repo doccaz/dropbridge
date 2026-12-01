@@ -76,6 +76,16 @@ var migrations = []string{
 		detail  TEXT NOT NULL DEFAULT '',
 		bytes   INTEGER NOT NULL DEFAULT 0
 	);`,
+	// v4: whole-file SHA-256 of uploaded files (computed in the background after upload)
+	`CREATE TABLE file_hashes (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		link_id    INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+		rel_path   TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		sha256     TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		UNIQUE (link_id, rel_path)
+	);`,
 }
 
 func Open(path string) (*Store, error) {

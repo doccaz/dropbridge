@@ -132,6 +132,11 @@ func main() {
 
 	bg, cancelBG := context.WithCancel(context.Background())
 	defer cancelBG()
+	go func() { // finish checksums interrupted by a restart
+		if err := server.ResumeHashes(bg, st); err != nil && bg.Err() == nil {
+			log.Printf("resume hashes: %v", err)
+		}
+	}()
 	go func() { // free staging files and quota of abandoned uploads
 		t := time.NewTicker(10 * time.Minute)
 		defer t.Stop()
