@@ -1,0 +1,18 @@
+:root { --blue:#0b3d91; --amber:#ffb300; --bg:#f6f8fb; --fg:#1b1f24; --muted:#5b6b7b; --line:#dde3ea; }
+* { box-sizing: border-box }
+body { margin:0; font:15px/1.45 system-ui,sans-serif; color:var(--fg); background:var(--bg) }
+main { max-width: 880px; margin: 0 auto; padding: 1.5rem 1rem }
+header { display:flex; align-items:center; gap:.75rem; margin-bottom:1.25rem }
+header img { width:40px; height:40px }
+h1 { font-size:1.25rem; margin:0 } h2 { font-size:1.05rem; margin:1.5rem 0 .5rem }
+.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1rem }
+.row { display:flex; align-items:center; gap:.75rem; padding:.5rem 0; border-bottom:1px solid var(--line) }
+.row:last-child { border-bottom:0 } .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.muted { color:var(--muted); font-size:13px }
+button { font:inherit; padding:.35rem .8rem; border-radius:8px; border:1px solid var(--blue); background:#fff; color:var(--blue); cursor:pointer }
+button.primary { background:var(--blue); color:#fff } button.danger { border-color:#b3261e; color:#b3261e }
+button:disabled { opacity:.5; cursor:default }
+input[type=text], input[type=password] { font:inherit; padding:.4rem .6rem; border:1px solid var(--line); border-radius:8px; min-width:0 }
+.err { color:#b3261e; margin:.5rem 0 } .crumbs { display:flex; gap:.25rem; flex-wrap:wrap; margin-bottom:.5rem }
+.crumbs button { border:0; padding:.1rem .3rem; text-decoration:underline }
+.pill { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#e8f0fe; color:var(--blue) }

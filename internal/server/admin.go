@@ -1,0 +1,197 @@
+// Package server implements the public and admin HTTP listeners.
+package server
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/doccaz/dropbridge/internal/safefs"
+	"github.com/doccaz/dropbridge/internal/store"
+)
+
+var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$`)
+
+// HashToken returns the hex SHA-256 of an admin token. Tokens are long random
+// strings, so a fast hash is sufficient; passwords would need a KDF.
+func HashToken(tok string) string {
+	h := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(h[:])
+}
+
+type AdminConfig struct {
+	Store        *store.Store
+	Parent       string   // only directories beneath this can become roots
+	TokenHash    string   // HashToken of the admin token
+	AllowedHosts []string // extra Host header values accepted (default: loopback only)
+	UI           http.Handler
+}
+
+type admin struct{ AdminConfig }
+
+func NewAdmin(c AdminConfig) http.Handler {
+	a := &admin{c}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.Handle("GET /api/roots", a.auth(a.listRoots))
+	mux.Handle("POST /api/roots", a.auth(a.addRoot))
+	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
+	mux.Handle("GET /api/browse", a.auth(a.browse))
+	if c.UI != nil {
+		mux.Handle("/", c.UI)
+	}
+	return a.hostCheck(mux)
+}
+
+// hostCheck rejects unexpected Host headers, which blocks DNS-rebinding attacks
+// against an admin port that is only meant for localhost.
+func (a *admin) hostCheck(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		ok := host == "localhost" || host == "127.0.0.1" || host == "::1"
+		for _, h := range a.AllowedHosts {
+			if strings.EqualFold(host, h) {
+				ok = true
+			}
+		}
+		if !ok {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *admin) auth(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || subtle.ConstantTimeCompare([]byte(HashToken(tok)), []byte(a.TokenHash)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="dropbridge-admin"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func (a *admin) listRoots(w http.ResponseWriter, r *http.Request) {
+	roots, err := a.Store.ListRoots()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, roots)
+}
+
+func (a *admin) addRoot(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name     string `json:"name"`
+		Path     string `json:"path"` // relative to Parent
+		ReadOnly bool   `json:"readOnly"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || !nameRE.MatchString(in.Name) {
+		http.Error(w, "invalid name or body", http.StatusBadRequest)
+		return
+	}
+	real, err := safefs.Resolve(a.Parent, in.Path)
+	if err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, safefs.ErrOutside) {
+			code = http.StatusForbidden
+		}
+		http.Error(w, "path not allowed", code)
+		return
+	}
+	if st, err := os.Stat(real); err != nil || !st.IsDir() {
+		http.Error(w, "path is not a directory", http.StatusBadRequest)
+		return
+	}
+	root, err := a.Store.AddRoot(in.Name, real, in.ReadOnly)
+	switch {
+	case errors.Is(err, store.ErrExists):
+		http.Error(w, "name or path already used", http.StatusConflict)
+	case err != nil:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	default:
+		writeJSON(w, http.StatusCreated, root)
+	}
+}
+
+func (a *admin) deleteRoot(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	switch err := a.Store.DeleteRoot(id); {
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, "not found", http.StatusNotFound)
+	case err != nil:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// browse lists the sub-directories of Parent/<path> so the admin UI can pick a folder.
+func (a *admin) browse(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	dir, err := safefs.Resolve(a.Parent, rel)
+	if err != nil {
+		http.Error(w, "path not allowed", http.StatusForbidden)
+		return
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		http.Error(w, "cannot read directory", http.StatusBadRequest)
+		return
+	}
+	type entry struct {
+		Name string `json:"name"`
+		Path string `json:"path"` // relative to Parent
+	}
+	out := []entry{}
+	for _, e := range ents {
+		full := filepath.Join(dir, e.Name())
+		// Follow symlinks but only list those that stay inside Parent.
+		if real, err := safefs.Resolve(a.Parent, relTo(a.Parent, full)); err != nil {
+			continue
+		} else if st, err := os.Stat(real); err != nil || !st.IsDir() {
+			continue
+		}
+		out = append(out, entry{e.Name(), relTo(a.Parent, full)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	writeJSON(w, http.StatusOK, out)
+}
+
+func relTo(parent, full string) string {
+	rp, _ := filepath.EvalSymlinks(parent)
+	if rel, err := filepath.Rel(rp, full); err == nil {
+		return rel
+	}
+	rel, _ := filepath.Rel(parent, full)
+	return rel
+}

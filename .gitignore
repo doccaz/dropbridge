@@ -4,7 +4,10 @@ data/
 *.png.tmp
 /dbspike
 node_modules/
-dist/
 .env
 *.env
 .cloudflared/
+internal/ui/dist/*
+!internal/ui/dist/.gitkeep
+bin/
+.devdata/
