@@ -157,3 +157,12 @@ Still to do:
    with today's single admin token holding all permissions, and record the actor in the audit log. Deletes confirm
    inline, prefer a trash/undo window over immediate removal, and stay inside os.Root like everything else.
    Users, roles and permissions themselves are out of scope for now.
+
+## Status 2026-12-01 (evening)
+Done: audit log, closing time, background SHA-256 of uploads (file_hashes, v4; /api/hash; shown in the tray; resumed after
+restart), streaming ZIP of folders (/api/zip, 100k-file cap, stored for already-compressed types, audited), generic landing
+page in site/ (not deployed: needs the user to upload it to Cloudflare Pages and submit to vendors; see site/README.md).
+Demo stack at files.example.org was rolled to this build (volume kept). Demo link expires 2026-12-02 17:57Z.
+Known: uploaded files end up mode 0600 (staging files are created 0600); decide whether finalize should chmod 0644.
+Still to do (in order): Firefox parallel download (service worker), file previews, then the roadmap additions above
+(UI/UX evaluation, visual overhaul, About tab, favicon, admin file operations).

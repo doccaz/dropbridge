@@ -87,7 +87,7 @@
   const EVENT_LABEL = {
     session_start: 'opened link', password_fail: 'wrong password', unknown_token: 'unknown link', download: 'downloaded',
     upload_complete: 'uploaded', upload_abort: 'upload canceled', link_create: 'link created', link_revoke: 'link revoked',
-    root_add: 'folder shared', root_remove: 'folder removed', bandwidth: 'bandwidth changed', closing: 'closing time', file_hash: 'checksum',
+    root_add: 'folder shared', root_remove: 'folder removed', bandwidth: 'bandwidth changed', closing: 'closing time', file_hash: 'checksum', download_zip: 'downloaded folder (ZIP)',
   }
 
   async function saveGlobal() {
