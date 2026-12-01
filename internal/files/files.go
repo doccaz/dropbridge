@@ -202,8 +202,11 @@ func (s *Space) WriteChunk(id string, off int64, r io.Reader, want int64) error 
 	if n != want {
 		return ErrChunkSize
 	}
+	// The body must now be exhausted. Extra bytes, or any error other than EOF
+	// (http.MaxBytesReader reports overflow as an error), mean the chunk was longer
+	// than declared.
 	var probe [1]byte
-	if k, _ := r.Read(probe[:]); k > 0 {
+	if k, err := r.Read(probe[:]); k > 0 || (err != nil && !errors.Is(err, io.EOF)) {
 		return ErrChunkSize
 	}
 	return nil

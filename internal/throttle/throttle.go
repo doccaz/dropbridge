@@ -17,9 +17,10 @@ const (
 )
 
 type Group struct {
-	mu     sync.Mutex
-	global *rate.Limiter
-	links  map[int64]*rate.Limiter
+	mu       sync.Mutex
+	global   *rate.Limiter
+	globalKb int64
+	links    map[int64]*rate.Limiter
 }
 
 func NewGroup() *Group {
@@ -37,7 +38,15 @@ func limit(kbps int64) rate.Limit {
 func (g *Group) SetGlobal(kbps int64) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.globalKb = kbps
 	g.global.SetLimit(limit(kbps))
+}
+
+// GlobalKbps returns the current server-wide limit (0 = unlimited).
+func (g *Group) GlobalKbps() int64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.globalKb
 }
 
 // Link returns the limits for a link id, creating or retuning its bucket.

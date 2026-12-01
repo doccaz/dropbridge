@@ -1,0 +1,548 @@
+package server
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/doccaz/dropbridge/internal/auth"
+	"github.com/doccaz/dropbridge/internal/files"
+	"github.com/doccaz/dropbridge/internal/store"
+	"github.com/doccaz/dropbridge/internal/throttle"
+	"github.com/doccaz/dropbridge/internal/transfer"
+)
+
+const (
+	cookieName    = "dbs"
+	defaultTTL    = 12 * time.Hour
+	maxUploadSize = 8 << 40 // 8 TiB sanity cap
+	xhrHeader     = "X-Dropbridge"
+)
+
+type PublicConfig struct {
+	Store          *store.Store
+	Throttle       *throttle.Group
+	SessionKey     []byte // HMAC key for session cookies
+	TrustedProxies []netip.Prefix
+	UI             http.Handler
+	SessionTTL     time.Duration
+	Now            func() time.Time
+	Attempts       *auth.Limiter // failed password / unknown-token attempts per client IP
+	ChunkCap       int64         // optional upper bound on the advertised chunk size (smaller is always safe)
+}
+
+type public struct {
+	PublicConfig
+	idle http.Handler
+}
+
+func NewPublic(c PublicConfig) http.Handler {
+	if c.SessionTTL == 0 {
+		c.SessionTTL = defaultTTL
+	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	if c.Throttle == nil {
+		c.Throttle = throttle.NewGroup()
+	}
+	if c.Attempts == nil {
+		c.Attempts = auth.NewLimiter(10, 10*time.Minute)
+	}
+	p := &public{PublicConfig: c}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /s/{token}", p.page)
+	mux.HandleFunc("POST /api/session", p.startSession)
+	mux.Handle("GET /api/me", p.sess(p.me))
+	mux.Handle("GET /api/files", p.sess(p.list))
+	mux.Handle("GET /api/download", p.sess(p.download))
+	mux.Handle("POST /api/uploads", p.sess(p.uploadInit))
+	mux.Handle("PUT /api/uploads/{id}/{n}", p.sess(p.uploadChunk))
+	mux.Handle("POST /api/uploads/{id}/complete", p.sess(p.uploadComplete))
+	mux.Handle("DELETE /api/uploads/{id}", p.sess(p.uploadAbort))
+	if c.UI != nil {
+		mux.Handle("/", c.UI)
+	}
+	return headers(mux)
+}
+
+func headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/s/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ---- client identity and sessions -------------------------------------------------
+
+func (p *public) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		addr = addr.Unmap()
+		for _, pre := range p.TrustedProxies {
+			if pre.Contains(addr) {
+				if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); v != "" {
+					if a, err := netip.ParseAddr(v); err == nil {
+						return a.Unmap().String()
+					}
+				}
+				if v := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); v != "" {
+					if a, err := netip.ParseAddr(v); err == nil {
+						return a.Unmap().String()
+					}
+				}
+			}
+		}
+		return addr.String()
+	}
+	return host
+}
+
+func (p *public) sign(payload string) string {
+	m := hmac.New(sha256.New, p.SessionKey)
+	m.Write([]byte(payload))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+func (p *public) issue(w http.ResponseWriter, r *http.Request, l store.Link) {
+	exp := p.Now().Add(p.SessionTTL)
+	if !l.ExpiresAt.IsZero() && l.ExpiresAt.Before(exp) {
+		exp = l.ExpiresAt
+	}
+	nonce := make([]byte, 6)
+	rand.Read(nonce)
+	payload := fmt.Sprintf("%d.%d.%s", l.ID, exp.Unix(), base64.RawURLEncoding.EncodeToString(nonce))
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: payload + "." + p.sign(payload), Path: "/", Expires: exp,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+	})
+}
+
+func (p *public) linkIDFromCookie(r *http.Request) (int64, bool) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return 0, false
+	}
+	i := strings.LastIndex(c.Value, ".")
+	if i < 0 {
+		return 0, false
+	}
+	payload, mac := c.Value[:i], c.Value[i+1:]
+	if subtle.ConstantTimeCompare([]byte(p.sign(payload)), []byte(mac)) != 1 {
+		return 0, false
+	}
+	parts := strings.Split(payload, ".")
+	if len(parts) != 3 {
+		return 0, false
+	}
+	id, err1 := strconv.ParseInt(parts[0], 10, 64)
+	exp, err2 := strconv.ParseInt(parts[1], 10, 64)
+	if err1 != nil || err2 != nil || !p.Now().Before(time.Unix(exp, 0)) {
+		return 0, false
+	}
+	return id, true
+}
+
+type session struct {
+	link store.Link
+	root store.Root
+	lim  *throttle.Limits
+}
+
+func (s *session) space() (*files.Space, error) { return files.Open(s.root.Path, s.link.Subpath) }
+
+// sess authenticates via the session cookie and re-checks the link (revoked,
+// expired, folder permissions) on every single request.
+func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Header.Get(xhrHeader) == "" {
+			http.Error(w, "missing "+xhrHeader+" header", http.StatusForbidden)
+			return
+		}
+		id, ok := p.linkIDFromCookie(r)
+		if !ok {
+			http.Error(w, "session required", http.StatusUnauthorized)
+			return
+		}
+		l, root, err := p.Store.LinkByID(id)
+		if err != nil || l.State(p.Now()) != store.StateActive {
+			http.Error(w, "link is no longer available", http.StatusGone)
+			return
+		}
+		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps)})
+	})
+}
+
+func (p *public) page(w http.ResponseWriter, r *http.Request) {
+	if p.UI == nil {
+		http.NotFound(w, r)
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/"
+	p.UI.ServeHTTP(w, r2)
+}
+
+type meView struct {
+	Label       string    `json:"label"`
+	CanUpload   bool      `json:"canUpload"`
+	CanDownload bool      `json:"canDownload"`
+	RateKbps    int64     `json:"rateKbps"`
+	ChunkSize   int64     `json:"chunkSize"`
+	Parallel    int       `json:"parallel"`
+	MaxBytes    int64     `json:"maxBytes"`
+	UsedBytes   int64     `json:"usedBytes"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+}
+
+func (p *public) effectiveRate(l store.Link) int64 {
+	g := p.Throttle.GlobalKbps()
+	if g > 0 && (l.RateKbps == 0 || g < l.RateKbps) {
+		return g
+	}
+	return l.RateKbps
+}
+
+func (p *public) plan(l store.Link) transfer.Plan {
+	plan := transfer.PlanChunks(p.effectiveRate(l), 4)
+	if p.ChunkCap > 0 && plan.ChunkSize > p.ChunkCap {
+		plan.ChunkSize = max(p.ChunkCap, 1)
+	}
+	return plan
+}
+
+func (p *public) meOf(s *session) meView {
+	plan := p.plan(s.link)
+	return meView{Label: s.link.Label, CanUpload: s.link.CanUpload(s.root), CanDownload: s.link.CanDownload(s.root),
+		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
+		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt}
+}
+
+func (p *public) me(w http.ResponseWriter, r *http.Request, s *session) {
+	writeJSON(w, http.StatusOK, p.meOf(s))
+}
+
+func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(xhrHeader) == "" {
+		http.Error(w, "missing "+xhrHeader+" header", http.StatusForbidden)
+		return
+	}
+	ip := p.clientIP(r)
+	if !p.Attempts.Allow(ip) {
+		w.Header().Set("Retry-After", "600")
+		http.Error(w, "too many failed attempts; try again later", http.StatusTooManyRequests)
+		return
+	}
+	var in struct{ Token, Password string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	l, root, err := p.Store.LinkByToken(in.Token)
+	if err != nil {
+		p.Attempts.Fail(ip)
+		http.Error(w, "link not found", http.StatusNotFound)
+		return
+	}
+	switch l.State(p.Now()) {
+	case store.StateRevoked:
+		http.Error(w, "this link was withdrawn", http.StatusGone)
+		return
+	case store.StateExpired:
+		http.Error(w, "this link has expired", http.StatusGone)
+		return
+	}
+	if l.HasPassword && !auth.VerifyPassword(l.PasswordHash, in.Password) {
+		p.Attempts.Fail(ip)
+		http.Error(w, "wrong password", http.StatusUnauthorized)
+		return
+	}
+	p.Attempts.Success(ip)
+	p.issue(w, r, l)
+	s := &session{link: l, root: root}
+	writeJSON(w, http.StatusOK, p.meOf(s))
+}
+
+// ---- browsing and download --------------------------------------------------------
+
+func (p *public) list(w http.ResponseWriter, r *http.Request, s *session) {
+	if !s.link.CanDownload(s.root) {
+		http.Error(w, "this link does not allow browsing", http.StatusForbidden)
+		return
+	}
+	sp, err := s.space()
+	if err != nil {
+		http.Error(w, "folder unavailable", http.StatusNotFound)
+		return
+	}
+	defer sp.Close()
+	es, err := sp.List(r.URL.Query().Get("path"))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	type entry struct {
+		Name     string    `json:"name"`
+		Size     int64     `json:"size"`
+		Dir      bool      `json:"dir"`
+		Modified time.Time `json:"modified"`
+	}
+	out := make([]entry, 0, len(es))
+	for _, e := range es {
+		out = append(out, entry{e.Name, e.Size, e.Dir, e.ModTime.UTC()})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type throttledWriter struct {
+	http.ResponseWriter
+	w interface{ Write([]byte) (int, error) }
+}
+
+func (t throttledWriter) Write(b []byte) (int, error) { return t.w.Write(b) }
+
+func (p *public) download(w http.ResponseWriter, r *http.Request, s *session) {
+	if !s.link.CanDownload(s.root) {
+		http.Error(w, "this link does not allow downloads", http.StatusForbidden)
+		return
+	}
+	sp, err := s.space()
+	if err != nil {
+		http.Error(w, "folder unavailable", http.StatusNotFound)
+		return
+	}
+	defer sp.Close()
+	rel := r.URL.Query().Get("path")
+	f, st, err := sp.OpenFile(rel)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	name := rel[strings.LastIndex(rel, "/")+1:]
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	http.ServeContent(throttledWriter{w, s.lim.Writer(r.Context(), w)}, r, name, st.ModTime(), f)
+}
+
+// ---- uploads -----------------------------------------------------------------------
+
+func newID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+type uploadView struct {
+	ID        string `json:"id"`
+	ChunkSize int64  `json:"chunkSize"`
+	Parallel  int    `json:"parallel"`
+	Size      int64  `json:"size"`
+	Received  []int  `json:"received"`
+}
+
+func (p *public) viewUpload(s *session, u store.Upload) uploadView {
+	rec := []int{}
+	for i := 0; i < u.NumChunks(); i++ {
+		if u.Has(i) {
+			rec = append(rec, i)
+		}
+	}
+	plan := p.plan(s.link)
+	return uploadView{ID: u.ID, ChunkSize: u.ChunkSize, Parallel: plan.Parallel, Size: u.Size, Received: rec}
+}
+
+func (p *public) uploadInit(w http.ResponseWriter, r *http.Request, s *session) {
+	if !s.link.CanUpload(s.root) {
+		http.Error(w, "this link does not allow uploads", http.StatusForbidden)
+		return
+	}
+	var in struct {
+		Path      string `json:"path"`
+		Size      int64  `json:"size"`
+		ResumeKey string `json:"resumeKey"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	rel, err := files.CleanRel(in.Path)
+	if err != nil || rel == "" || in.Size < 0 || in.Size > maxUploadSize || in.ResumeKey == "" || len(in.ResumeKey) > 200 {
+		http.Error(w, "invalid file name, size or resume key", http.StatusBadRequest)
+		return
+	}
+	if u, err := p.Store.UploadByKey(s.link.ID, in.ResumeKey); err == nil {
+		if u.Size != in.Size || u.RelPath != rel {
+			http.Error(w, "resume key belongs to a different file", http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusOK, p.viewUpload(s, u))
+		return
+	}
+	if err := p.Store.ReserveBytes(s.link.ID, in.Size); err != nil {
+		if errors.Is(err, store.ErrQuota) {
+			http.Error(w, "upload quota exceeded", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	sp, err := s.space()
+	if err != nil {
+		p.Store.ReleaseBytes(s.link.ID, in.Size)
+		http.Error(w, "folder unavailable", http.StatusNotFound)
+		return
+	}
+	defer sp.Close()
+	id := newID()
+	if err := sp.Stage(id, in.Size); err != nil {
+		p.Store.ReleaseBytes(s.link.ID, in.Size)
+		http.Error(w, "cannot start upload", http.StatusInternalServerError)
+		return
+	}
+	plan := p.plan(s.link)
+	u, err := p.Store.CreateUpload(store.NewUpload{ID: id, LinkID: s.link.ID, ResumeKey: in.ResumeKey, RelPath: rel, Size: in.Size, ChunkSize: plan.ChunkSize})
+	if err != nil {
+		sp.Discard(id)
+		p.Store.ReleaseBytes(s.link.ID, in.Size)
+		if errors.Is(err, store.ErrExists) { // lost a race with a parallel init of the same key
+			if u, err := p.Store.UploadByKey(s.link.ID, in.ResumeKey); err == nil {
+				writeJSON(w, http.StatusOK, p.viewUpload(s, u))
+				return
+			}
+		}
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, p.viewUpload(s, u))
+}
+
+func (p *public) uploadChunk(w http.ResponseWriter, r *http.Request, s *session) {
+	if !s.link.CanUpload(s.root) {
+		http.Error(w, "this link does not allow uploads", http.StatusForbidden)
+		return
+	}
+	u, err := p.Store.UploadByID(r.PathValue("id"), s.link.ID)
+	n, nerr := strconv.Atoi(r.PathValue("n"))
+	if err != nil || nerr != nil || n < 0 || n >= u.NumChunks() {
+		http.Error(w, "unknown upload or chunk", http.StatusNotFound)
+		return
+	}
+	off := int64(n) * u.ChunkSize
+	want := min(u.ChunkSize, u.Size-off)
+	sp, err := s.space()
+	if err != nil {
+		http.Error(w, "folder unavailable", http.StatusNotFound)
+		return
+	}
+	defer sp.Close()
+	body := s.lim.Reader(r.Context(), http.MaxBytesReader(w, r.Body, want))
+	if err := sp.WriteChunk(u.ID, off, body, want); err != nil {
+		if errors.Is(err, files.ErrChunkSize) {
+			http.Error(w, fmt.Sprintf("chunk must be exactly %d bytes", want), http.StatusBadRequest)
+		} else if r.Context().Err() == nil {
+			http.Error(w, "write failed", http.StatusBadRequest)
+		}
+		return
+	}
+	if err := p.Store.MarkChunk(u.ID, n); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p *public) uploadComplete(w http.ResponseWriter, r *http.Request, s *session) {
+	if !s.link.CanUpload(s.root) {
+		http.Error(w, "this link does not allow uploads", http.StatusForbidden)
+		return
+	}
+	u, err := p.Store.UploadByID(r.PathValue("id"), s.link.ID)
+	if err != nil {
+		http.Error(w, "unknown upload", http.StatusNotFound)
+		return
+	}
+	if miss := u.Missing(); len(miss) > 0 {
+		http.Error(w, fmt.Sprintf("%d chunks missing", len(miss)), http.StatusConflict)
+		return
+	}
+	sp, err := s.space()
+	if err != nil {
+		http.Error(w, "folder unavailable", http.StatusNotFound)
+		return
+	}
+	defer sp.Close()
+	final, err := sp.Finalize(u.ID, u.RelPath)
+	if err != nil {
+		http.Error(w, "cannot finish upload", http.StatusInternalServerError)
+		return
+	}
+	p.Store.DeleteUpload(u.ID) // bytes stay counted against the quota
+	writeJSON(w, http.StatusOK, map[string]any{"name": final, "size": u.Size})
+}
+
+func (p *public) uploadAbort(w http.ResponseWriter, r *http.Request, s *session) {
+	u, err := p.Store.UploadByID(r.PathValue("id"), s.link.ID)
+	if err != nil {
+		http.Error(w, "unknown upload", http.StatusNotFound)
+		return
+	}
+	if sp, err := s.space(); err == nil {
+		sp.Discard(u.ID)
+		sp.Close()
+	}
+	p.Store.ReleaseBytes(s.link.ID, u.Size)
+	p.Store.DeleteUpload(u.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SweepUploads removes upload sessions idle since before, freeing their staging
+// files and quota. It is safe to call repeatedly.
+func SweepUploads(ctx context.Context, st *store.Store, before time.Time) (int, error) {
+	stale, err := st.StaleUploads(before)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, u := range stale {
+		if ctx.Err() != nil {
+			break
+		}
+		if l, root, err := st.LinkByID(u.LinkID); err == nil {
+			if sp, err := files.Open(root.Path, l.Subpath); err == nil {
+				sp.Discard(u.ID)
+				sp.Close()
+			}
+			st.ReleaseBytes(l.ID, u.Size)
+		}
+		if st.DeleteUpload(u.ID) == nil {
+			n++
+		}
+	}
+	return n, nil
+}

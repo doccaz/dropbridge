@@ -259,3 +259,28 @@ func TestOpenRejectsBadSubpath(t *testing.T) {
 		t.Fatal("opening must not create the staging dir")
 	}
 }
+
+// http.MaxBytesReader reports an oversized body as (0, error), not as extra bytes.
+type overflowReader struct {
+	data []byte
+	done bool
+}
+
+func (o *overflowReader) Read(p []byte) (int, error) {
+	if !o.done {
+		o.done = true
+		n := copy(p, o.data)
+		return n, nil
+	}
+	return 0, errors.New("http: request body too large")
+}
+
+func TestWriteChunkRejectsOverflowSignalledByError(t *testing.T) {
+	f := setup(t, "in")
+	const id = "cccccccccccccccc"
+	f.sp.Stage(id, 30)
+	err := f.sp.WriteChunk(id, 0, &overflowReader{data: bytes.Repeat([]byte("x"), 30)}, 30)
+	if !errors.Is(err, ErrChunkSize) {
+		t.Fatalf("overflow reported via read error must be ErrChunkSize, got %v", err)
+	}
+}

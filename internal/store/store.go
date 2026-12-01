@@ -111,6 +111,9 @@ func migrate(db *sql.DB) error {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// DB exposes the underlying handle for tests.
+func (s *Store) DB() *sql.DB { return s.db }
+
 func (s *Store) Setting(key string) (string, bool, error) {
 	var v string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v)

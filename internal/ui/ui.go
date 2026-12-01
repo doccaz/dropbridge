@@ -16,6 +16,9 @@ var dist embed.FS
 // (e.g. "index.html" or "admin.html"); everything else is looked up as a file.
 func Handler(entry string) http.Handler { return handler(dist, "dist", entry) }
 
+// HandlerFS is Handler over a custom filesystem (tests).
+func HandlerFS(fsys fs.FS, entry string) http.Handler { return handler(fsys, "dist", entry) }
+
 func handler(fsys fs.FS, root, entry string) http.Handler {
 	sub, err := fs.Sub(fsys, root)
 	if err != nil {
@@ -43,9 +46,10 @@ func handler(fsys fs.FS, root, entry string) http.Handler {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-		if strings.HasPrefix(name, "assets/") {
+		switch {
+		case strings.HasPrefix(name, "assets/"):
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
+		case w.Header().Get("Cache-Control") == "": // a caller (e.g. /s/<token>) may demand no-store
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		http.ServeFileFS(w, r, sub, name)
