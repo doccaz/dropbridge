@@ -1,0 +1,30 @@
+const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+
+export function fmtBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  let i = 0
+  while (n >= 1024 && i < UNITS.length - 1) {
+    n /= 1024
+    i++
+  }
+  if (i === 0) return `${Math.round(n)} B`
+  const digits = n >= 100 ? 0 : i >= 3 ? 2 : 1
+  return `${n.toFixed(digits)} ${UNITS[i]}`
+}
+
+export const fmtRate = (bps) => (Number.isFinite(bps) && bps > 0 ? `${fmtBytes(bps)}/s` : '—')
+
+export function fmtEta(sec) {
+  if (!Number.isFinite(sec)) return '—'
+  sec = Math.max(0, Math.round(sec))
+  if (sec < 60) return `${sec}s`
+  const pad = (n) => String(n).padStart(2, '0')
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${pad(sec % 60)}s`
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h ${pad(Math.floor((sec % 3600) / 60))}m`
+  return `${Math.floor(sec / 86400)}d ${Math.floor((sec % 86400) / 3600)}h`
+}
+
+export function fmtPct(done, total) {
+  if (!total) return 100
+  return Math.max(0, Math.min(100, (done / total) * 100))
+}
