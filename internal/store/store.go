@@ -26,15 +26,47 @@ type Root struct {
 	Created  time.Time `json:"created"`
 }
 
-const schema = `
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS roots (
-	id         INTEGER PRIMARY KEY AUTOINCREMENT,
-	name       TEXT NOT NULL UNIQUE,
-	path       TEXT NOT NULL UNIQUE,
-	read_only  INTEGER NOT NULL DEFAULT 0,
-	created_at INTEGER NOT NULL
-);`
+// migrations[i] upgrades the database from user_version i to i+1. Never edit
+// an entry once released; append a new one instead.
+var migrations = []string{
+	// v1: settings and shared roots
+	`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS roots (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		name       TEXT NOT NULL UNIQUE,
+		path       TEXT NOT NULL UNIQUE,
+		read_only  INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL
+	);`,
+	// v2: share links and resumable upload sessions
+	`CREATE TABLE links (
+		id            INTEGER PRIMARY KEY AUTOINCREMENT,
+		token         TEXT NOT NULL UNIQUE,
+		label         TEXT NOT NULL DEFAULT '',
+		root_id       INTEGER NOT NULL REFERENCES roots(id) ON DELETE RESTRICT,
+		subpath       TEXT NOT NULL DEFAULT '',
+		mode          TEXT NOT NULL CHECK (mode IN ('download','upload','both')),
+		password_hash TEXT NOT NULL DEFAULT '',
+		expires_at    INTEGER NOT NULL DEFAULT 0,
+		max_bytes     INTEGER NOT NULL DEFAULT 0,
+		used_bytes    INTEGER NOT NULL DEFAULT 0,
+		rate_kbps     INTEGER NOT NULL DEFAULT 0,
+		created_at    INTEGER NOT NULL,
+		revoked_at    INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE uploads (
+		id         TEXT PRIMARY KEY,
+		link_id    INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+		resume_key TEXT NOT NULL,
+		rel_path   TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		chunk_size INTEGER NOT NULL,
+		received   BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		UNIQUE (link_id, resume_key)
+	);`,
+}
 
 func Open(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
@@ -42,11 +74,39 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer; keeps semantics simple
-	if _, err := db.Exec(schema); err != nil {
+	if err := migrate(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
+		return nil, err
 	}
 	return &Store{db: db}, nil
+}
+
+func migrate(db *sql.DB) error {
+	var v int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	if v > len(migrations) {
+		return fmt.Errorf("database is from a newer dropbridge (schema %d > %d)", v, len(migrations))
+	}
+	for ; v < len(migrations); v++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(migrations[v]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migrate to v%d: %w", v+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -104,6 +164,9 @@ func (s *Store) ListRoots() ([]Root, error) {
 func (s *Store) DeleteRoot(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM roots WHERE id=?`, id)
 	if err != nil {
+		if strings.Contains(err.Error(), "FOREIGN KEY") {
+			return ErrInUse
+		}
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
