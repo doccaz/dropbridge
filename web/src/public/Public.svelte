@@ -4,9 +4,13 @@
   import { publicApi, putChunk, fetchRange, downloadHref } from '../lib/net.js'
   import { Uploader, Pool } from '../lib/uploader.js'
   import { parallelDownload } from '../lib/downloader.js'
+  import { homeUrl } from '../lib/site.js'
   import { fmtBytes, fmtRate, fmtEta, fmtPct } from '../lib/format.js'
 
   let phase = $state('loading') // loading | password | ready | closed
+  // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
+  const UNAVAILABLE = 'This link is not available. The address may be incomplete, or the link may have expired or been withdrawn.'
+  const home = typeof location !== 'undefined' ? homeUrl(location.hostname, location.protocol) : ''
   let message = $state('')
   let me = $state(null)
   let password = $state('')
@@ -56,13 +60,13 @@
       message = password ? 'Wrong password.' : ''
     } else if (s === 401) {
       phase = 'closed'
-      message = 'Open the link you were given to start.'
+      message = ''
     } else if (s === 404) {
       phase = 'closed'
-      message = 'This link was not found. Check that you copied the whole address.'
+      message = UNAVAILABLE
     } else if (s === 410) {
       phase = 'closed'
-      message = e.message || 'This link is no longer available.'
+      message = UNAVAILABLE
     } else if (s === 503) {
       phase = 'closed'
       message = 'This share has been closed by the sender. Ask them to reopen it if you still need it.'
@@ -280,7 +284,13 @@
   {#if phase === 'loading'}
     <p class="muted">Connecting…</p>
   {:else if phase === 'closed'}
-    <div class="card"><p>{message}</p></div>
+    <div class="card neutral">
+      <h2>Private file exchange</h2>
+      {#if message}<p role="alert"><strong>{message}</strong></p>{/if}
+      <p>Files on this service are shared by invitation link only. If you were sent a link, open it exactly as you received it,
+        or ask the sender for a new one.</p>
+      {#if home}<p class="muted">More about this service: <a href={home}>{home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>{/if}
+    </div>
   {:else if phase === 'password'}
     <form class="card" onsubmit={(e) => { e.preventDefault(); enter(password) }}>
       <p>This link is protected. Enter the password you were given.</p>

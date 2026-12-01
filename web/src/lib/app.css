@@ -44,3 +44,4 @@ a.zip:hover { background: rgba(127,127,127,.12) }
 .bar.paused > i { background: repeating-linear-gradient(135deg, #b38900 0 8px, #d9ad1c 8px 16px) }
 .paused-pill { background:#fff1c2; color:#6b4e00; border-color:#e0c25a; white-space:nowrap }
 .paused-note { color:#7a5a00; font-weight:600 }
+.neutral h2 { margin: 0 0 .5rem; font-size: 1.15rem }

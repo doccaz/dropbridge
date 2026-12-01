@@ -36,6 +36,10 @@ const (
 	xhrHeader     = "X-Dropbridge"
 )
 
+// msgUnavailable is the one text for unknown, revoked and expired links: the status code differs but the words
+// must not reveal whether a token ever existed.
+const msgUnavailable = "This link is not available."
+
 type PublicConfig struct {
 	Store          *store.Store
 	Throttle       *throttle.Group
@@ -223,7 +227,7 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 		}
 		l, root, err := p.Store.LinkByID(id)
 		if err != nil || l.State(p.Now()) != store.StateActive {
-			http.Error(w, "link is no longer available", http.StatusGone)
+			http.Error(w, msgUnavailable, http.StatusGone)
 			return
 		}
 		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps)})
@@ -304,15 +308,15 @@ func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		p.Attempts.Fail(ip)
 		p.audit(r, 0, "unknown_token", "", 0)
-		http.Error(w, "link not found", http.StatusNotFound)
+		http.Error(w, msgUnavailable, http.StatusNotFound)
 		return
 	}
 	switch l.State(p.Now()) {
 	case store.StateRevoked:
-		http.Error(w, "this link was withdrawn", http.StatusGone)
+		http.Error(w, msgUnavailable, http.StatusGone)
 		return
 	case store.StateExpired:
-		http.Error(w, "this link has expired", http.StatusGone)
+		http.Error(w, msgUnavailable, http.StatusGone)
 		return
 	}
 	if l.HasPassword && !auth.VerifyPassword(l.PasswordHash, in.Password) {

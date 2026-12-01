@@ -651,3 +651,38 @@ func TestStateChangingRequestsNeedXHRHeader(t *testing.T) {
 		t.Fatalf("GET needs no header: %d", w.Code)
 	}
 }
+
+// Unknown, revoked and expired links must read identically (statuses stay 404/410), so the page cannot be
+// used to learn whether a given token ever existed.
+func TestUnavailableLinksAreIndistinguishable(t *testing.T) {
+	e := newPenv(t, nil)
+	revoked := e.link("tok-revoked", store.ModeBoth, nil)
+	e.link("tok-expired", store.ModeBoth, func(n *store.NewLink) { n.ExpiresAt = e.now.Add(-time.Hour).Add(2 * time.Hour) })
+	if err := e.st.RevokeLink(revoked.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(3 * time.Hour) // the second link is now past its expiry
+
+	c := e.client()
+	unknown := c.login("tok-unknown", "")
+	rev := c.login("tok-revoked", "")
+	exp := c.login("tok-expired", "")
+	if unknown.Code != 404 || rev.Code != 410 || exp.Code != 410 {
+		t.Fatalf("status codes must stay 404/410/410, got %d/%d/%d", unknown.Code, rev.Code, exp.Code)
+	}
+	if unknown.Body.String() != rev.Body.String() || rev.Body.String() != exp.Body.String() {
+		t.Fatalf("bodies differ: %q / %q / %q", unknown.Body, rev.Body, exp.Body)
+	}
+}
+
+func TestMidSessionUnavailableMessageIsNeutral(t *testing.T) {
+	e := newPenv(t, nil)
+	l := e.link("tok-m", store.ModeBoth, nil)
+	c := e.client()
+	c.login("tok-m", "")
+	e.st.RevokeLink(l.ID)
+	w := c.do("GET", "/api/me", nil, nil)
+	if w.Code != 410 || strings.Contains(strings.ToLower(w.Body.String()), "revoked") || strings.Contains(strings.ToLower(w.Body.String()), "expired") {
+		t.Fatalf("%d %q", w.Code, w.Body)
+	}
+}
