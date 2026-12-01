@@ -1,3 +1,6 @@
+# go.mod requires Go 1.26; let the go command fetch that toolchain if the system one is older.
+export GOTOOLCHAIN ?= auto
+
 .PHONY: ui build test run
 
 ui:            ## build the Svelte front-ends into internal/ui/dist

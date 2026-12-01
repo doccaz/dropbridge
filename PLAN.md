@@ -63,3 +63,25 @@ Tested locally on loopback only (not representative of WAN performance).
 - Zscaler: https://zulu.zscaler.com/ (URL category lookup / change request)
 - Broadcom/Symantec: https://sitereview.bluecoat.com
 - Check the customer's vendor first; ask them which one they use if possible.
+
+## Toolchain notes (2026-12-01)
+- go.mod requires Go 1.26 (modernc.org/sqlite v1.64). The system Go here is 1.24 with GOTOOLCHAIN=local,
+  so plain `go` fails with "requires go >= 1.26.0". The Makefile exports GOTOOLCHAIN=auto, which fetches
+  the 1.26 toolchain into the module cache. Alternatives: `go env -w GOTOOLCHAIN=auto` or a system Go 1.26.
+- Container build image must be golang:1.26; GitHub Actions should use setup-go with go-version-file: go.mod.
+
+## Step 2 design constraints (from review, 2026-12-01)
+1. Throttle vs Cloudflare 125 s read timeout: an upload chunk only gets a response after its body is read.
+   Server advertises chunk size from the effective rate (target ~90 s per chunk, floor ~1 MiB, cap 16 MiB).
+2. Partial uploads live in a hidden staging dir on the SAME filesystem as the root (avoid EXDEV on rename);
+   hidden from listings/downloads; swept on a TTL.
+3. Upload sessions persist in SQLite (resume across refresh and restart).
+4. Customer-facing file I/O uses os.Root (no check/use races); bad names rejected, never silently rewritten;
+   never overwrite existing files (add " (1)" suffix).
+5. Link mode can never exceed root permission; enforced at creation and on every request.
+6. Schema migrations via PRAGMA user_version.
+7. Link token in the path (/s/<token>) exchanged for an HttpOnly cookie; Referrer-Policy: no-referrer;
+   link passwords hashed with argon2id; per-IP attempt rate limit; CF-Connecting-IP trusted only from trusted proxies.
+8. No browser confirm() dialogs in the admin UI (inline confirmation).
+9. Final verification needs the real tunnel (413 / 524 cannot be produced on loopback): >100 MB file,
+   low throttle with 4 parallel chunks, browser refresh mid-upload.
