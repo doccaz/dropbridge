@@ -74,3 +74,19 @@ func TestOtherListenersEntryNotServed(t *testing.T) {
 		t.Errorf("own entry by name should work, got %d", w.Code)
 	}
 }
+
+func TestWorkerScriptIsServedFreshAndAsScript(t *testing.T) {
+	fsys := testFS()
+	fsys["dist/sw.js"] = &fstest.MapFile{Data: []byte("self.x=1")}
+	w := get(HandlerFS(fsys, "index.html"), "/sw.js")
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+	// A worker script that is cached for a year could never be replaced after a release.
+	if cc := w.Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Fatalf("Cache-Control = %q, want no-cache", cc)
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Fatalf("Content-Type = %q, worker scripts must be served as JavaScript", ct)
+	}
+}

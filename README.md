@@ -58,6 +58,18 @@ message, `/healthz` stays green, and nothing is deleted. The admin page can exte
 The admin page also shows an activity log (link opened, wrong passwords, downloads, uploads, admin changes). Link
 tokens and passwords are never written to it.
 
+## Downloads in each browser
+
+Large files (16 MiB and up) download over several parallel connections, which matters behind slow or
+rate-limited proxies:
+
+- **Chrome and Edge** ask where to save the file, then write it directly with parallel range requests.
+- **Firefox** has no such API, so the page installs a small service worker (`/sw.js`) that fetches the
+  ranges in parallel and hands one stream to Firefox's normal download manager. Progress also shows on the
+  page. Cancelling there makes Firefox report the file as failed; no partial file is left behind.
+- If the worker cannot run (a private window, blocked site storage), or the file is small, the browser's
+  own single-stream download is used, so downloads always work.
+
 ## Develop
 
     make test      # go test -race ./...

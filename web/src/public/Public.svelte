@@ -4,6 +4,7 @@
   import { publicApi, putChunk, fetchRange, downloadHref } from '../lib/net.js'
   import { Uploader, Pool } from '../lib/uploader.js'
   import { parallelDownload } from '../lib/downloader.js'
+  import { startSwDownload, swDownloadSupported, registerDownloadWorker } from '../lib/swdownload.js'
   import { homeUrl } from '../lib/site.js'
   import { fmtBytes, fmtRate, fmtEta, fmtPct } from '../lib/format.js'
 
@@ -45,6 +46,7 @@
       pool.setLimit(me.parallel)
       phase = 'ready'
       password = ''
+      if (me.canDownload && !hasChromeSave && swDownloadSupported()) registerDownloadWorker() // ready before the first click
       if (me.canDownload) await load('')
     } catch (e) {
       handleEnterError(e)
@@ -198,8 +200,40 @@
     } else addFiles([...ev.dataTransfer.files])
   }
 
+  // Firefox: the download worker streams parallel ranges into the browser's own download manager.
+  async function downloadViaWorker(e, path) {
+    const id = nextId++
+    const view = { state: 'uploading', done: 0, speed: 0, eta: Infinity, error: '' }
+    const rec = { kind: 'down', job: { abort() {} }, view }
+    let last = [performance.now(), 0]
+    const job = await startSwDownload(
+      { path, name: e.name, size: e.size, chunkSize: Math.min(me.chunkSize, 8 * 1024 * 1024), parallel: me.parallel },
+      (m) => {
+        const now = performance.now()
+        if (m.state === 'running' && now - last[0] > 500) {
+          rec.view = { ...rec.view, speed: ((m.done - last[1]) / (now - last[0])) * 1000 }
+          last = [now, m.done]
+        }
+        if (m.state === 'done') rec.view = { ...rec.view, state: 'done', done: e.size }
+        else if (m.state === 'canceled') rec.view = { ...rec.view, state: 'canceled' }
+        else if (m.state === 'error') {
+          rec.view = { ...rec.view, state: 'error', error: m.error || 'Download failed' }
+          if (m.status === 401 || m.status === 410) sessionEnded()
+        } else rec.view = { ...rec.view, done: m.done, eta: rec.view.speed > 0 ? (e.size - m.done) / rec.view.speed : Infinity }
+        sync()
+      },
+    )
+    if (!job) return false // worker unavailable here (private window, blocked storage): plain download
+    rec.job = { abort: job.cancel }
+    live.set(id, rec)
+    transfers = [...transfers, { id, kind: 'down', name: e.name, size: e.size, ...view }]
+    sync()
+    return true
+  }
+
   async function download(e) {
     const path = join(cwd, e.name)
+    if (!hasChromeSave && e.size >= PARALLEL_DL_MIN && swDownloadSupported() && (await downloadViaWorker(e, path))) return
     if (!hasChromeSave || e.size < PARALLEL_DL_MIN) {
       location.href = downloadHref(path) // the browser's own download manager
       return

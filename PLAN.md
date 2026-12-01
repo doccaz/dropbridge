@@ -175,3 +175,14 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 - Publish `site/` on the apex via Cloudflare Pages / Workers static assets (Compute > Workers & Pages > Create >
   Upload your static files; custom domain `example.org`, not `files.`), then submit BOTH hostnames to the
   vendors. Update site/README.md wording to the new dashboard flow.
+
+## Firefox parallel download (done 2026-12-01)
+- Service worker `/sw.js` (built by `vite.sw.config.js` as a classic IIFE next to the pages) answers `/__dl/<id>/<name>?path&size&chunk&par`
+  with a ReadableStream (`lib/dlstream.js`) fed by the existing `parallelDownload`; back-pressure is the stream's own, cancel aborts every range.
+  The URL carries the whole job (no worker state to lose before the download starts); progress/cancel use a BroadcastChannel.
+- Verified in real Firefox 158 (headless, Marionette) against the built binary, 96 MiB at 8 MiB/s: sha256 identical, progress
+  smooth (follows fetched bytes, 'done' only when the browser took the last byte), cancel from the page and revoking the link
+  mid-download both end with an error/canceled row and no partial file; plain fallback when the worker is unavailable.
+- Known: Firefox shows its own "could not be saved" alert when a download is cancelled from the page.
+- Not verified: a very slow customer link where Firefox might stop an idle worker (a 10 s ping from the page plus waitUntil are
+  in place); worth one long real-world transfer.
