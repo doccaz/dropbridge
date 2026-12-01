@@ -166,3 +166,12 @@ Demo stack at files.example.org was rolled to this build (volume kept). Demo lin
 Known: uploaded files end up mode 0600 (staging files are created 0600); decide whether finalize should chmod 0644.
 Still to do (in order): Firefox parallel download (service worker), file previews, then the roadmap additions above
 (UI/UX evaluation, visual overhaul, About tab, favicon, admin file operations).
+
+## Added 2026-12-01 (landing page follow-ups)
+- **Neutral page at `files.` without a link**: when the customer page is opened without a /s/<token> link (or with an
+  unknown/expired one), show a short neutral explanation ("private file exchange, access by invitation link") with a link to
+  the main site, instead of a bare error. Helps web-filter reviewers who check the subdomain. Must not reveal whether a
+  given token exists (same text for unknown, revoked and expired) and must keep the 404/410 status codes.
+- Publish `site/` on the apex via Cloudflare Pages / Workers static assets (Compute > Workers & Pages > Create >
+  Upload your static files; custom domain `example.org`, not `files.`), then submit BOTH hostnames to the
+  vendors. Update site/README.md wording to the new dashboard flow.
