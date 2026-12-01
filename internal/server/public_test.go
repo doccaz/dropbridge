@@ -576,8 +576,8 @@ func TestChunkPlanFitsCloudflareTimeout(t *testing.T) {
 	slow.login("slow", "")
 	fast.login("fast", "")
 	m := decode[meView](t, slow.do("GET", "/api/me", nil, nil))
-	if secs := float64(m.ChunkSize) * float64(m.Parallel) / (512 * 1024); secs > 90.5 {
-		t.Fatalf("512 KiB/s: chunk %d x%d takes %.0fs", m.ChunkSize, m.Parallel, secs)
+	if secs := float64(m.ChunkSize) * float64(m.Parallel) / (512 * 1024); secs > 30.5 {
+		t.Fatalf("512 KiB/s: chunk %d x%d takes %.0fs, want about 30s", m.ChunkSize, m.Parallel, secs)
 	}
 	if m := decode[meView](t, fast.do("GET", "/api/me", nil, nil)); m.ChunkSize != 16<<20 || m.Parallel != 4 {
 		t.Fatalf("unlimited: %+v", m)
@@ -585,8 +585,8 @@ func TestChunkPlanFitsCloudflareTimeout(t *testing.T) {
 	// a lower global limit tightens the plan for unlimited links as well
 	e.grp.SetGlobal(256)
 	m = decode[meView](t, fast.do("GET", "/api/me", nil, nil))
-	if secs := float64(m.ChunkSize) * float64(m.Parallel) / (256 * 1024); secs > 90.5 {
-		t.Fatalf("global 256 KiB/s: chunk %d x%d takes %.0fs", m.ChunkSize, m.Parallel, secs)
+	if secs := float64(m.ChunkSize) * float64(m.Parallel) / (256 * 1024); secs > 30.5 {
+		t.Fatalf("global 256 KiB/s: chunk %d x%d takes %.0fs, want about 30s", m.ChunkSize, m.Parallel, secs)
 	}
 }
 

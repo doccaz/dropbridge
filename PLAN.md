@@ -72,7 +72,9 @@ Tested locally on loopback only (not representative of WAN performance).
 
 ## Step 2 design constraints (from review, 2026-12-01)
 1. Throttle vs Cloudflare 125 s read timeout: an upload chunk only gets a response after its body is read.
-   Server advertises chunk size from the effective rate (target ~90 s per chunk, floor ~1 MiB, cap 16 MiB).
+   Server advertises chunk size from the effective rate: target ~30 s per chunk (hard ceiling 100 s), floor
+   256 KiB, cap 16 MiB. (Started at 90 s; real-tunnel test showed parallel chunks sharing a throttle all finish
+   together, so a refresh lost almost everything and client progress ran ahead of the server.)
 2. Partial uploads live in a hidden staging dir on the SAME filesystem as the root (avoid EXDEV on rename);
    hidden from listings/downloads; swept on a TTL.
 3. Upload sessions persist in SQLite (resume across refresh and restart).
@@ -105,3 +107,15 @@ Still to do:
 3. Packaging: Dockerfile (golang:1.26), compose with cloudflared, Harvester manifests, GitHub Actions
    (setup-go with go-version-file), audit log, instance auto-shutdown timer, landing page for categorization.
 4. Decide GOTOOLCHAIN for plain `go` in the user's shell (system Go is 1.24, module needs 1.26).
+
+## Real-tunnel verification (2026-12-01, Cloudflare Free, files.example.org)
+- 120 MB single request -> 413 from the CF edge; 150 MiB file in 10 x 16 MiB chunks, 4 parallel -> sha256 identical
+  after upload and after parallel ranged download.
+- 512 KiB/s link, 4 parallel 11.25 MiB chunks (90 s plan): each request ~90 s, all 204, no 524; aggregate 501 KiB/s.
+- Browser refresh mid-upload (1 MiB/s link, 80 MiB): after reload and re-adding the same file only the missing
+  chunk was re-sent; final bytes match the expected pattern; no staging leftovers.
+- Findings: (a) XHR upload progress counts bytes handed to the proxy, so the bar runs ahead of the server on a
+  throttled link, (b) parallel chunks sharing a throttle finish together -> hence the 30 s chunk target now.
+  (c) Re-initialising an upload whose session already completed starts a NEW session (by design; the file is
+  stored again as "name (1).ext") - do not poll POST /api/uploads to check status.
+- Tunnel dropbridge-spike and the CNAME were torn down again (NXDOMAIN at the authoritative NS).

@@ -7,12 +7,16 @@ const (
 	MinChunk    = 256 << 10 // 256 KiB
 	MaxChunk    = 16 << 20  // 16 MiB: far below Cloudflare Free's 100 MB request cap
 	MaxParallel = 6         // browsers allow ~6 connections per host
-	// TargetChunkTime keeps one chunk request well under Cloudflare's 125 s
-	// proxy read timeout (524), even when the link rate limit is shared by
-	// all parallel chunks.
-	TargetChunkTime = 90 * time.Second
+	// TargetChunkTime is how long one chunk should take when the link rate is
+	// shared by all parallel chunks. Short chunks lose little work when a
+	// transfer is interrupted and keep client-side progress close to what the
+	// server has stored (parallel chunks sharing a throttle all finish together).
+	TargetChunkTime = 30 * time.Second
+	// MaxChunkTime is the hard ceiling, well under Cloudflare's 125 s proxy read
+	// timeout (524). It only matters at the minimum chunk size.
+	MaxChunkTime = 100 * time.Second
 	// MinRateKbps is the slowest per-link limit we accept: one MinChunk must
-	// still finish within TargetChunkTime.
+	// still finish within MaxChunkTime.
 	MinRateKbps = 3
 )
 

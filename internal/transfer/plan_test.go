@@ -12,10 +12,13 @@ func TestUnlimitedRateUsesMaxChunk(t *testing.T) {
 	}
 }
 
-// The core invariant: a chunk must finish inside Cloudflare's 125 s read
-// timeout even when `Parallel` chunks share the link's rate. We target 90 s.
+// Two invariants. Hard: a chunk request must always finish inside Cloudflare's
+// 125 s read timeout, with margin (MaxChunkTime), even when `Parallel` chunks
+// share the link rate. Soft: unless we are at the minimum chunk size, a chunk
+// takes about TargetChunkTime, so little work is lost when a transfer is
+// interrupted and progress stays close to what the server has stored.
 func TestChunkAlwaysFitsTimeout(t *testing.T) {
-	for _, kbps := range []int64{MinRateKbps, 10, 16, 32, 64, 100, 256, 512, 1024, 4096, 10240, 100000} {
+	for _, kbps := range []int64{MinRateKbps, 4, 10, 16, 32, 64, 100, 256, 512, 1024, 4096, 10240, 100000} {
 		for _, want := range []int{1, 2, 4, 6} {
 			p := PlanChunks(kbps, want)
 			if p.ChunkSize < MinChunk || p.ChunkSize > MaxChunk {
@@ -25,8 +28,12 @@ func TestChunkAlwaysFitsTimeout(t *testing.T) {
 				t.Errorf("rate=%d want=%d: parallel %d out of range", kbps, want, p.Parallel)
 			}
 			secs := float64(p.ChunkSize) * float64(p.Parallel) / float64(kbps*1024)
-			if secs > TargetChunkTime.Seconds()+0.001 {
-				t.Errorf("rate=%d KiB/s want=%d: chunk=%d parallel=%d takes %.1fs > %v", kbps, want, p.ChunkSize, p.Parallel, secs, TargetChunkTime)
+			// literal on purpose: Cloudflare's read timeout is 125 s; keep 25 s of margin
+			if secs > 100 {
+				t.Errorf("rate=%d KiB/s want=%d: chunk=%d parallel=%d takes %.1fs > 100s hard limit", kbps, want, p.ChunkSize, p.Parallel, secs)
+			}
+			if p.ChunkSize > MinChunk && p.ChunkSize < MaxChunk && secs > TargetChunkTime.Seconds()+0.001 {
+				t.Errorf("rate=%d KiB/s want=%d: chunk=%d parallel=%d takes %.1fs > target %v", kbps, want, p.ChunkSize, p.Parallel, secs, TargetChunkTime)
 			}
 		}
 	}
@@ -35,7 +42,7 @@ func TestChunkAlwaysFitsTimeout(t *testing.T) {
 func TestSlowLinksReduceParallelismFirst(t *testing.T) {
 	// 512 KiB/s: 16 MiB chunks at 4-way would take 128 s, so we must shrink.
 	p := PlanChunks(512, 4)
-	if p.ChunkSize >= 16<<20 {
+	if p.ChunkSize >= 8<<20 || p.Parallel != 4 {
 		t.Fatalf("512 KiB/s must not use 16 MiB chunks at 4-way: %+v", p)
 	}
 	// very slow: only one stream, small chunks
