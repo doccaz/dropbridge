@@ -119,3 +119,14 @@ Still to do:
   (c) Re-initialising an upload whose session already completed starts a NEW session (by design; the file is
   stored again as "name (1).ext") - do not poll POST /api/uploads to check status.
 - Tunnel dropbridge-spike and the CNAME were torn down again (NXDOMAIN at the authoritative NS).
+
+## Packaging (2026-12-01)
+- Dockerfile (node 22 -> golang:1.26 -> distroless static nonroot, uid 65532, ~24 MB, amd64+arm64 via buildx).
+  `--healthcheck` flag because distroless has no shell. Verified locally: read-only rootfs, cap-drop ALL, health =
+  healthy, admin on published loopback port, share + link + customer listing, state survives restart.
+- deploy/compose (dropbridge + cloudflared, fixed subnet 172.29.0.0/16 trusted for CF-Connecting-IP, admin published
+  on 127.0.0.1 only), deploy/harvester (Deployment, replicas 1 + Recreate, cloudflared sidecar sharing the pod
+  network so default loopback trust works, admin via port-forward). Both validated (compose config, kubectl dry-run)
+  but NOT yet run against a real tunnel/cluster.
+- .github/workflows/ci.yml: tests (vitest, go -race) then multi-arch image push to ghcr.io on main/tags. Not yet run.
+- Open: first real CI run, cluster deployment test, SHARE_UID/fsGroup behaviour on the user's NFS shares.

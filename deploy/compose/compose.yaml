@@ -1,0 +1,49 @@
+# dropbridge + Cloudflare Tunnel.
+#   1. cp .env.example .env   and fill in TUNNEL_TOKEN and SHARE_DIR
+#   2. docker compose up -d
+#   3. docker compose logs dropbridge | grep -A2 "Admin token"     (shown once, first start only)
+#   4. open http://127.0.0.1:8081 on this machine (or through Tailscale/ssh -L) and sign in
+# In the Cloudflare Zero Trust dashboard point the tunnel's public hostname at http://dropbridge:8080.
+name: dropbridge
+
+services:
+  dropbridge:
+    image: ${DROPBRIDGE_IMAGE:-ghcr.io/doccaz/dropbridge:latest}
+    restart: unless-stopped
+    command:
+      # The admin port is bound on all container interfaces so that Docker can publish it, but it is only
+      # published on the host's loopback below. The Host header allow-list still applies.
+      - --admin-addr=0.0.0.0:8081
+      # cloudflared reaches us from the compose network; trust its CF-Connecting-IP header.
+      - --trusted-proxies=172.29.0.0/16
+    user: "${SHARE_UID:-65532}:${SHARE_GID:-65532}"
+    volumes:
+      - dropbridge-data:/data
+      - ${SHARE_DIR:?set SHARE_DIR in .env}:/shares
+    ports:
+      - "127.0.0.1:8081:8081"   # admin: loopback only, never publish on 0.0.0.0
+    networks: [bridge-net]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      dropbridge: { condition: service_healthy }
+    networks: [bridge-net]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  bridge-net:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/16
+
+volumes:
+  dropbridge-data:

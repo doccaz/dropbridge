@@ -1,0 +1,57 @@
+# dropbridge
+
+A temporary, portable web file server for exchanging files with people behind strict firewalls and proxies.
+Customers only need a browser and HTTPS on 443. You share a folder through an admin page, hand out a link
+(optionally password-protected, expiring, quota- and speed-limited), and tear it down afterwards.
+
+![logo](assets/logo.png)
+
+- Drive-like page: browse, resumable parallel chunked uploads, parallel downloads, progress/ETA, pause/resume.
+- Bandwidth control: server-wide and per-link, shared across parallel streams.
+- Built for Cloudflare Tunnel on the Free plan: chunk sizes keep every request under the 100 MB body cap and the
+  125 s proxy timeout, even on a throttled link.
+- Two listeners: the public one (`:8080`, put the tunnel in front) and the admin one (`127.0.0.1:8081`, bearer token,
+  Host allow-list). Never expose the admin port.
+
+## Run it
+
+**Binary** (`make build`, needs Go 1.26 and Node 22):
+
+    ./bin/dropbridge --parent /srv/exchange --data-dir ~/.dropbridge
+
+The admin token is printed once on first start (`--reset-admin-token` issues a new one). Only folders beneath
+`--parent` can be shared.
+
+**Docker Compose with Cloudflare Tunnel**: see [deploy/compose](deploy/compose/compose.yaml).
+
+    cd deploy/compose && cp .env.example .env   # set TUNNEL_TOKEN and SHARE_DIR
+    docker compose up -d
+
+**Harvester / Kubernetes**: see [deploy/harvester/dropbridge.yaml](deploy/harvester/dropbridge.yaml)
+(one replica, `cloudflared` sidecar, admin reached with `kubectl port-forward`).
+
+In every case, point the tunnel's public hostname at the app's public port (`http://dropbridge:8080` in compose,
+`http://localhost:8080` in the pod).
+
+## Configuration
+
+| Flag | Environment | Default |
+|---|---|---|
+| `--data-dir` | `DROPBRIDGE_DATA` | `./dropbridge-data` |
+| `--parent` | `DROPBRIDGE_PARENT` | current directory |
+| `--public-addr` | `DROPBRIDGE_PUBLIC_ADDR` | `:8080` |
+| `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
+| `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
+| `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
+| `--upload-ttl` | | `24h` |
+| `--healthcheck` | | probe `/healthz` and exit (used by the image) |
+
+`--trusted-proxies` must list the address range of whatever sits in front (the tunnel); the client IP is read from
+`CF-Connecting-IP` / `X-Forwarded-For` only for those peers.
+
+## Develop
+
+    make test      # go test -race ./...
+    cd web && npm test
+
+See [PLAN.md](PLAN.md) for design decisions, Cloudflare limits and the verification log.

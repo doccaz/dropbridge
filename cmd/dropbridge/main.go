@@ -41,8 +41,17 @@ func main() {
 		proxies   = flag.String("trusted-proxies", env("DROPBRIDGE_TRUSTED_PROXIES", "127.0.0.0/8,::1/128"), "comma-separated CIDRs of reverse proxies / tunnels whose CF-Connecting-IP / X-Forwarded-For is trusted")
 		uploadTTL = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
 		resetAdmn = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
+		health    = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
 	)
 	flag.Parse()
+
+	if *health {
+		if err := healthcheck(*pubAddr); err != nil {
+			fmt.Fprintln(os.Stderr, "unhealthy:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		log.Fatal(err)

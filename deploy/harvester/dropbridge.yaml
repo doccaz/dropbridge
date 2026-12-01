@@ -1,0 +1,77 @@
+# dropbridge on Harvester / any Kubernetes cluster, with a cloudflared sidecar.
+#   kubectl apply -f dropbridge.yaml                      (after creating the tunnel secret, below)
+#   kubectl -n dropbridge create secret generic cloudflared --from-literal=token=<TUNNEL_TOKEN>
+#   kubectl -n dropbridge logs deploy/dropbridge -c dropbridge | grep -A2 "Admin token"
+#   kubectl -n dropbridge port-forward deploy/dropbridge 8081:8081   -> http://localhost:8081
+# Point the tunnel's public hostname at http://localhost:8080 (cloudflared shares the pod network).
+# Replace the "shares" volume with an NFS/CSI volume to share an existing folder.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dropbridge
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: dropbridge-data, namespace: dropbridge }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: dropbridge-shares, namespace: dropbridge }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: dropbridge, namespace: dropbridge }
+spec:
+  replicas: 1                 # state is a single SQLite file: never more than one replica
+  strategy: { type: Recreate } # the RWO volumes cannot be attached twice during a rollout
+  selector: { matchLabels: { app: dropbridge } }
+  template:
+    metadata: { labels: { app: dropbridge } }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: dropbridge
+          image: ghcr.io/doccaz/dropbridge:latest
+          # The admin port stays on the pod's loopback (the default): reach it with kubectl port-forward.
+          ports: [{ name: public, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 30, failureThreshold: 3 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: shares, mountPath: /shares }
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args: [tunnel, --no-autoupdate, run]
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom: { secretKeyRef: { name: cloudflared, key: token } }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: dropbridge-data }
+        - name: shares
+          persistentVolumeClaim: { claimName: dropbridge-shares }

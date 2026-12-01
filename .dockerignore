@@ -1,0 +1,10 @@
+.git
+reference
+spike
+bin
+.devdata
+web/node_modules
+internal/ui/dist/*
+!internal/ui/dist/.gitkeep
+deploy
+*.md
