@@ -98,6 +98,7 @@
       if (e.status === 401 || e.status === 410) sessionEnded()
     }
   }
+  const zipHref = (p) => '/api/zip' + (p ? '?path=' + encodeURIComponent(p) : '')
   const join = (a, b) => (a ? a + '/' + b : b)
   const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
 
@@ -313,12 +314,14 @@
         <div class="crumbs">
           <button onclick={() => load('')}>Home</button>
           {#each crumbs as c, i}<span>/</span><button onclick={() => load(crumbPath(i))}>{c}</button>{/each}
+          {#if entries.length}<a class="zip" href={zipHref(cwd)} download title="Download everything in this folder as one ZIP file">Download folder as ZIP</a>{/if}
         </div>
         {#if listError}<p class="err">{listError}</p>{/if}
         {#each entries as e (e.name)}
           <div class="row">
             {#if e.dir}
               <button class="grow dir" style="text-align:left;border:0" onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
+              <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file">ZIP</a>
             {:else}
               <span class="grow">{e.name}</span>
               <span class="muted">{fmtBytes(e.size)}</span>

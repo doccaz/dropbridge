@@ -46,6 +46,7 @@ type PublicConfig struct {
 	Now            func() time.Time
 	Attempts       *auth.Limiter // failed password / unknown-token attempts per client IP
 	ChunkCap       int64         // optional upper bound on the advertised chunk size (smaller is always safe)
+	MaxZipEntries  int           // files allowed in one folder download (default 100000)
 	Gate           *Gate         // optional: when closed, /s/* and /api/* are refused (health stays up)
 }
 
@@ -78,6 +79,7 @@ func NewPublic(c PublicConfig) http.Handler {
 	mux.Handle("POST /api/uploads", p.sess(p.uploadInit))
 	mux.Handle("PUT /api/uploads/{id}/{n}", p.sess(p.uploadChunk))
 	mux.Handle("POST /api/uploads/{id}/complete", p.sess(p.uploadComplete))
+	mux.Handle("GET /api/zip", p.sess(p.zipDownload))
 	mux.Handle("GET /api/hash", p.sess(p.hash))
 	mux.Handle("DELETE /api/uploads/{id}", p.sess(p.uploadAbort))
 	if c.UI != nil {
