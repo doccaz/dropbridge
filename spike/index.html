@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dropbridge spike</title>
+<style>
+body{font:15px system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1b1f24}
+h1{font-size:1.3rem} #drop{border:2px dashed #8aa;border-radius:12px;padding:2rem;text-align:center;color:#456}
+#drop.over{background:#e8f4ff;border-color:#0b3d91} .row{display:flex;gap:.75rem;align-items:center;padding:.4rem 0;border-bottom:1px solid #eee}
+.name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} progress{width:200px} .meta{width:170px;font-size:12px;color:#567;text-align:right}
+button{padding:.3rem .7rem;border-radius:6px;border:1px solid #0b3d91;background:#fff;color:#0b3d91;cursor:pointer}
+label{font-size:13px;color:#345;margin-right:1rem}
+</style></head><body>
+<h1>dropbridge &mdash; transfer spike</h1>
+<p><label>Parallel chunks <input id="par" type="number" min="1" max="8" value="4" style="width:3.5em"></label>
+<label>Server throttle KiB/s (0 = off) <input id="kbps" type="number" min="0" value="0" style="width:6em"></label>
+<button id="setk">Apply</button></p>
+<div id="drop">Drop files here or <input id="pick" type="file" multiple></div>
+<h2 style="font-size:1.05rem">Transfers</h2><div id="tx"></div>
+<h2 style="font-size:1.05rem">Files <button id="refresh">refresh</button></h2><div id="files"></div>
+<script>
+const T=new URLSearchParams(location.search).get('t')||'';
+const q=(p,extra='')=>p+'?t='+encodeURIComponent(T)+extra;
+const $=id=>document.getElementById(id);
+const fmt=n=>n>=2**30?(n/2**30).toFixed(2)+' GiB':n>=2**20?(n/2**20).toFixed(1)+' MiB':(n/1024).toFixed(0)+' KiB';
+
+$('setk').onclick=()=>fetch(q('/api/throttle','&kbps='+(+$('kbps').value||0)),{method:'POST'});
+$('refresh').onclick=listFiles;
+const drop=$('drop');
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>[...ev.dataTransfer.files].forEach(upload));
+$('pick').onchange=ev=>[...ev.target.files].forEach(upload);
+
+function row(name){
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML='<span class="name"></span><progress max="1" value="0"></progress><span class="meta"></span>';
+  d.querySelector('.name').textContent=name;$('tx').prepend(d);
+  const p=d.querySelector('progress'),m=d.querySelector('.meta');const t0=performance.now();
+  return (done,total,note)=>{p.value=total?done/total:1;const s=(performance.now()-t0)/1000;
+    m.textContent=(note||'')+fmt(done)+' / '+fmt(total)+'  '+fmt(done/Math.max(s,.001))+'/s'};
+}
+
+function putChunk(url,blob,onprog){return new Promise((res,rej)=>{
+  const x=new XMLHttpRequest();x.open('PUT',url);
+  x.upload.onprogress=e=>onprog(e.loaded);
+  x.onload=()=>x.status<300?res():rej(new Error('HTTP '+x.status));
+  x.onerror=()=>rej(new Error('network'));x.send(blob)})}
+
+async function upload(file){
+  const upd=row('↑ '+file.name);
+  const init=await (await fetch(q('/api/upload','&name='+encodeURIComponent(file.name)+'&size='+file.size),{method:'POST'})).json();
+  const cs=init.chunkSize,n=Math.max(1,Math.ceil(file.size/cs)),sent=new Array(n).fill(0);
+  const total=()=>sent.reduce((a,b)=>a+b,0);
+  let next=0;const par=Math.max(1,Math.min(8,+$('par').value||4));
+  async function worker(){
+    while(next<n){const i=next++;let ok=false,tries=0;
+      while(!ok){try{await putChunk(q('/api/upload/'+init.id+'/'+i),file.slice(i*cs,Math.min(file.size,(i+1)*cs)),
+          l=>{sent[i]=l;upd(total(),file.size)});ok=true;sent[i]=Math.min(cs,file.size-i*cs)}
+        catch(e){if(++tries>5)throw e;sent[i]=0;await new Promise(r=>setTimeout(r,500*tries))}}}}
+  await Promise.all(Array.from({length:Math.min(par,n)},worker));
+  const r=await fetch(q('/api/upload/'+init.id+'/complete'),{method:'POST'});
+  upd(file.size,file.size,r.ok?'done ':'FAILED '+r.status+' ');listFiles();
+}
+
+async function listFiles(){
+  const fs=await (await fetch(q('/api/files'))).json();const c=$('files');c.innerHTML='';
+  for(const f of fs){const d=document.createElement('div');d.className='row';
+    d.innerHTML='<span class="name"></span><span class="meta"></span><button>download (parallel)</button><a>plain</a>';
+    d.querySelector('.name').textContent=f.name;d.querySelector('.meta').textContent=fmt(f.size);
+    d.querySelector('a').href=q('/files/'+encodeURIComponent(f.name));
+    d.querySelector('button').onclick=()=>pdl(f);c.appendChild(d)}
+}
+
+async function pdl(f){
+  if(!window.showSaveFilePicker){alert('Parallel save-to-disk needs Chrome/Edge; use "plain".');return}
+  const h=await showSaveFilePicker({suggestedName:f.name});const w=await h.createWritable();
+  const upd=row('↓ '+f.name),cs=16*2**20,n=Math.ceil(f.size/cs),par=Math.max(1,Math.min(8,+$('par').value||4));
+  const bufs=new Map(),got=new Array(n).fill(0);let nextFetch=0,nextWrite=0;
+  async function worker(){
+    while(nextFetch<n){
+      if(bufs.size>=par*2){await new Promise(r=>setTimeout(r,50));continue} // bound memory
+      const i=nextFetch++;let tries=0;
+      for(;;){try{const r=await fetch(q('/files/'+encodeURIComponent(f.name)),{headers:{Range:`bytes=${i*cs}-${Math.min(f.size,(i+1)*cs)-1}`}});
+          if(r.status!==206)throw new Error('HTTP '+r.status);bufs.set(i,await r.arrayBuffer());got[i]=bufs.get(i).byteLength;break}
+        catch(e){if(++tries>5)throw e;await new Promise(r=>setTimeout(r,500*tries))}}
+      upd(got.reduce((a,b)=>a+b,0),f.size);
+      while(bufs.has(nextWrite)){await w.write(bufs.get(nextWrite));bufs.delete(nextWrite++)}}}
+  await Promise.all(Array.from({length:Math.min(par,n)},worker));
+  while(nextWrite<n){await new Promise(r=>setTimeout(r,20));while(bufs.has(nextWrite)){await w.write(bufs.get(nextWrite));bufs.delete(nextWrite++)}}
+  await w.close();upd(f.size,f.size,'saved ');
+}
+listFiles();
+</script></body></html>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="dropbridge logo">
+  <rect width="256" height="256" rx="56" fill="#0b3d91"/>
+  <!-- water drop falling onto the bridge -->
+  <path d="M128 24 C128 24 100 62 100 82 a28 28 0 0 0 56 0 C156 62 128 24 128 24 Z" fill="#4fc3f7"/>
+  <path d="M116 84 a12 12 0 0 0 10 12" fill="none" stroke="#e1f5fe" stroke-width="5" stroke-linecap="round"/>
+  <!-- suspension cables -->
+  <path d="M30 176 L82 112" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <path d="M82 112 Q128 172 174 112" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <path d="M174 112 L226 176" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <!-- hangers -->
+  <g stroke="#fff" stroke-width="4" stroke-linecap="round">
+    <line x1="104" y1="140" x2="104" y2="176"/>
+    <line x1="128" y1="146" x2="128" y2="176"/>
+    <line x1="152" y1="140" x2="152" y2="176"/>
+  </g>
+  <!-- towers -->
+  <rect x="74" y="104" width="16" height="96" rx="4" fill="#fff"/>
+  <rect x="166" y="104" width="16" height="96" rx="4" fill="#fff"/>
+  <!-- deck doubles as the lid of a box -->
+  <rect x="24" y="176" width="208" height="14" rx="5" fill="#ffb300"/>
+  <!-- box body under the deck -->
+  <path d="M44 190 h168 v34 a8 8 0 0 1 -8 8 h-152 a8 8 0 0 1 -8 -8 Z" fill="#ffd54f"/>
+  <rect x="104" y="190" width="48" height="12" rx="4" fill="#0b3d91" opacity=".35"/>
+</svg>

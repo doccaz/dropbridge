@@ -1,0 +1,10 @@
+reference/
+data/
+*.bin
+*.png.tmp
+/dbspike
+node_modules/
+dist/
+.env
+*.env
+.cloudflared/
