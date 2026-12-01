@@ -35,3 +35,23 @@ func TestEnsureAdminToken(t *testing.T) {
 		t.Fatal("rotated hash must persist")
 	}
 }
+
+func TestEnsureSessionKey(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db.sqlite")
+	st, _ := store.Open(p)
+	k1, err := EnsureSessionKey(st)
+	if err != nil || len(k1) != 32 {
+		t.Fatalf("%x %v", k1, err)
+	}
+	st.Close()
+	st, _ = store.Open(p)
+	defer st.Close()
+	k2, _ := EnsureSessionKey(st)
+	if string(k1) != string(k2) {
+		t.Fatal("key must persist across restarts so sessions survive")
+	}
+	st.SetSetting("session_key", "not-hex")
+	if k3, _ := EnsureSessionKey(st); len(k3) != 32 || string(k3) == string(k1) {
+		t.Fatal("a corrupt key must be replaced with a fresh one")
+	}
+}

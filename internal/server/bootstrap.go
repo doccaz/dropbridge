@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 
 	"github.com/doccaz/dropbridge/internal/store"
 )
@@ -28,3 +29,24 @@ func EnsureAdminToken(st *store.Store, reset bool) (hash, token string, err erro
 	hash = HashToken(token)
 	return hash, token, st.SetSetting(settingAdminHash, hash)
 }
+
+const settingSessionKey = "session_key"
+
+// EnsureSessionKey returns the persistent HMAC key used to sign session cookies,
+// creating it on first use. Rotating it (deleting the setting) logs everyone out.
+func EnsureSessionKey(st *store.Store) ([]byte, error) {
+	if v, ok, err := st.Setting(settingSessionKey); err != nil {
+		return nil, err
+	} else if ok {
+		if k, err := hex.DecodeString(v); err == nil && len(k) >= 32 {
+			return k, nil
+		}
+	}
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return nil, err
+	}
+	return k, st.SetSetting(settingSessionKey, hex.EncodeToString(k))
+}
+
+const SettingGlobalKbps = "global_kbps"

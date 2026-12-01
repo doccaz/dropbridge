@@ -18,6 +18,8 @@ import (
 
 	"github.com/doccaz/dropbridge/internal/safefs"
 	"github.com/doccaz/dropbridge/internal/store"
+	"github.com/doccaz/dropbridge/internal/throttle"
+	"github.com/doccaz/dropbridge/internal/transfer"
 )
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$`)
@@ -36,6 +38,7 @@ type AdminConfig struct {
 	AllowedHosts []string // extra Host header values accepted (default: loopback only)
 	UI           http.Handler
 	OnRevoke     func(linkID int64) // optional: called after a link is revoked
+	Throttle     *throttle.Group    // optional: enables the global bandwidth setting
 }
 
 type admin struct{ AdminConfig }
@@ -52,6 +55,8 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
 	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
 	mux.Handle("GET /api/browse", a.auth(a.browse))
+	mux.Handle("GET /api/settings", a.auth(a.getSettings))
+	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/links", a.auth(a.listLinks))
 	mux.Handle("POST /api/links", a.auth(a.createLink))
 	mux.Handle("DELETE /api/links/{id}", a.auth(a.revokeLink))
@@ -208,4 +213,35 @@ func relTo(parent, full string) string {
 	}
 	rel, _ := filepath.Rel(parent, full)
 	return rel
+}
+
+func (a *admin) getSettings(w http.ResponseWriter, r *http.Request) {
+	var kbps int64
+	if a.Throttle != nil {
+		kbps = a.Throttle.GlobalKbps()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"globalKbps": kbps})
+}
+
+// putSettings changes the server-wide bandwidth limit live and persists it.
+func (a *admin) putSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		GlobalKbps int64 `json:"globalKbps"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || !transfer.ValidRate(in.GlobalKbps) {
+		http.Error(w, "invalid rate (0 = unlimited, otherwise at least "+strconv.Itoa(transfer.MinRateKbps)+" KiB/s)", http.StatusBadRequest)
+		return
+	}
+	if a.Throttle == nil {
+		http.Error(w, "throttling is not enabled", http.StatusNotImplemented)
+		return
+	}
+	if err := a.Store.SetSetting(SettingGlobalKbps, strconv.FormatInt(in.GlobalKbps, 10)); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	a.Throttle.SetGlobal(in.GlobalKbps)
+	writeJSON(w, http.StatusOK, map[string]any{"globalKbps": in.GlobalKbps})
 }

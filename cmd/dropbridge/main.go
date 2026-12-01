@@ -8,15 +8,18 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/doccaz/dropbridge/internal/server"
 	"github.com/doccaz/dropbridge/internal/store"
+	"github.com/doccaz/dropbridge/internal/throttle"
 	"github.com/doccaz/dropbridge/internal/ui"
 )
 
@@ -35,6 +38,8 @@ func main() {
 		pubAddr   = flag.String("public-addr", env("DROPBRIDGE_PUBLIC_ADDR", ":8080"), "listen address for the public (customer-facing) server; put TLS/tunnel in front")
 		admAddr   = flag.String("admin-addr", env("DROPBRIDGE_ADMIN_ADDR", "127.0.0.1:8081"), "listen address for the admin server (keep on loopback)")
 		admHosts  = flag.String("admin-hosts", env("DROPBRIDGE_ADMIN_HOSTS", ""), "extra comma-separated Host names allowed on the admin port (e.g. a tailnet name)")
+		proxies   = flag.String("trusted-proxies", env("DROPBRIDGE_TRUSTED_PROXIES", "127.0.0.0/8,::1/128"), "comma-separated CIDRs of reverse proxies / tunnels whose CF-Connecting-IP / X-Forwarded-For is trusted")
+		uploadTTL = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
 		resetAdmn = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 	)
 	flag.Parse()
@@ -70,11 +75,51 @@ func main() {
 		log.Fatal(err)
 	}
 
-	public := http.NewServeMux()
-	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
-	public.Handle("/", ui.Handler("index.html"))
+	sessionKey, err := server.EnsureSessionKey(st)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var trusted []netip.Prefix
+	for _, c := range strings.Split(*proxies, ",") {
+		if c = strings.TrimSpace(c); c == "" {
+			continue
+		}
+		pre, err := netip.ParsePrefix(c)
+		if err != nil {
+			log.Fatalf("invalid --trusted-proxies entry %q: %v", c, err)
+		}
+		trusted = append(trusted, pre)
+	}
 
-	admin := server.NewAdmin(server.AdminConfig{Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts, UI: ui.Handler("admin.html")})
+	limits := throttle.NewGroup()
+	if v, ok, _ := st.Setting(server.SettingGlobalKbps); ok {
+		if k, err := strconv.ParseInt(v, 10, 64); err == nil {
+			limits.SetGlobal(k)
+		}
+	}
+
+	public := server.NewPublic(server.PublicConfig{Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
+	admin := server.NewAdmin(server.AdminConfig{Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
+		UI: ui.Handler("admin.html"), Throttle: limits, OnRevoke: limits.Forget})
+
+	bg, cancelBG := context.WithCancel(context.Background())
+	defer cancelBG()
+	go func() { // free staging files and quota of abandoned uploads
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			if n, err := server.SweepUploads(bg, st, time.Now().Add(-*uploadTTL)); err != nil {
+				log.Printf("sweep: %v", err)
+			} else if n > 0 {
+				log.Printf("sweep: discarded %d abandoned uploads", n)
+			}
+			select {
+			case <-bg.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 
 	srvs := []*http.Server{
 		{Addr: *pubAddr, Handler: public, ReadHeaderTimeout: 10 * time.Second},

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/doccaz/dropbridge/internal/store"
+	"github.com/doccaz/dropbridge/internal/throttle"
 )
 
 const tok = "s3cret-admin-token"
@@ -191,3 +192,35 @@ func TestBrowse(t *testing.T) {
 }
 
 func itoa(i int64) string { return strconv.FormatInt(i, 10) }
+
+func TestGlobalThrottleSetting(t *testing.T) {
+	e := newEnv(t)
+	g := throttle.NewGroup()
+	e.admin.Throttle = g
+	if w := e.do("PUT", "/api/settings", `{"globalKbps":2048}`, nil); w.Code != 200 || g.GlobalKbps() != 2048 {
+		t.Fatalf("set: %d %s kbps=%d", w.Code, w.Body, g.GlobalKbps())
+	}
+	if v, ok, _ := e.st.Setting(SettingGlobalKbps); !ok || v != "2048" {
+		t.Fatalf("not persisted: %q %v", v, ok)
+	}
+	var got struct{ GlobalKbps int64 }
+	w := e.do("GET", "/api/settings", "", nil)
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if got.GlobalKbps != 2048 {
+		t.Fatalf("get: %s", w.Body)
+	}
+	for _, bad := range []string{`{"globalKbps":-1}`, `{"globalKbps":1}`, `{"nope":1}`, `{`} {
+		if w := e.do("PUT", "/api/settings", bad, nil); w.Code != 400 {
+			t.Errorf("%s: got %d want 400", bad, w.Code)
+		}
+	}
+	if g.GlobalKbps() != 2048 {
+		t.Fatal("rejected requests must not change the limit")
+	}
+	if w := e.do("PUT", "/api/settings", `{"globalKbps":0}`, nil); w.Code != 200 || g.GlobalKbps() != 0 {
+		t.Fatalf("unlimited: %d", w.Code)
+	}
+	if w := e.do("PUT", "/api/settings", `{"globalKbps":10}`, map[string]string{"Authorization": ""}); w.Code != 401 {
+		t.Fatalf("unauth: %d", w.Code)
+	}
+}
