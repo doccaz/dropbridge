@@ -1,6 +1,6 @@
 # UX evaluation — customer page and admin UI
 
-Evaluated 2026-12-01 against build `f713cfb` (Chrome 148-class headless via DevTools protocol; Firefox 158 via Marionette).
+Evaluated 2026-12-01 against build `f713cfb` (Chrome 157.0.8103.78 headless via the DevTools protocol; Firefox 158 via Marionette).
 This is evidence and a prioritised list only. Nothing here has been fixed; it is the input for the visual overhaul
 (see PLAN.md, "Roadmap additions").
 
