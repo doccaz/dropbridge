@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { parseHash, fileHash, crumbsOf, parentOf, joinPath, keepLeft } from './filemanager.js'
 
 describe('hash routes', () => {
-  it('knows the three views', () => {
+  it('knows the views', () => {
+    expect(parseHash('#network')).toEqual({ view: 'network' })
     expect(parseHash('')).toEqual({ view: 'shares' })
     expect(parseHash('#')).toEqual({ view: 'shares' })
     expect(parseHash('#about')).toEqual({ view: 'about' })

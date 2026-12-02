@@ -98,6 +98,26 @@ exists in the admin, which is not reachable by customers.
   `files.delete` and so on) go through one small check, so accounts could be added later without touching the handlers.
 - The folder picker can **make a folder**, so a share can be created on an empty volume (the container image has no shell).
 
+## Network shares (NFS and SMB)
+
+dropbridge shares any folder under its parent, and a mounted network share is just another folder, so NFS and SMB work
+without any extra software in dropbridge. The **operating system** (or the container runtime) does the mounting; dropbridge
+never mounts anything and never stores a network password.
+
+The **Network shares** tab in the admin helps with that:
+
+- It lists the NFS, SMB and other network file systems that are mounted where dropbridge can see them (read from
+  `/proc/self/mountinfo`, Linux only), with size and free space, and a **Share this folder…** button for each.
+- It shows which of your shared folders live on the network, and the **Shared folders** list marks them NFS or SMB.
+- A generator writes the settings that mount a new share, for **Docker Compose** (a volume with `driver_opts`),
+  **Kubernetes** (a PersistentVolume and claim; SMB needs the SMB CSI driver) and a **Linux host** (`/etc/fstab`). The
+  account for an SMB share never goes into those files: it comes from the `.env` file, a Kubernetes secret, or a credentials
+  file only root can read. Whatever you type is validated, so it cannot break out of the file it is placed in.
+
+Mounting is a step you take with the generated settings, then restart dropbridge and press **Share this folder…**. Network file
+systems are slower to list and rename and can stall when the connection drops; see the tab for what to check first when
+uploads fail with "permission denied" (usually the user and group mapping).
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

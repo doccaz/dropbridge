@@ -12,7 +12,7 @@ not built, so that it is not lost. Nothing here is promised.
 | **A size cap for the trash** (in addition to the age limit) | A trash that is emptied only by age can fill a small volume | S |
 | **Virtualised long lists** | The customer page renders every row; it is fine to about 5,000 files, not beyond | M |
 | **A real-device pass**: a screen reader, a phone, Safari | Automated checks cover roles, names, contrast and target sizes, not how it feels | S, manual |
-| **Network shares from the admin page** | See below | S for the guided version, L for a built-in client |
+| **A built-in SMB client** (no OS mount) | Only if connecting to a Windows file server with nothing mounted becomes essential; see option B below | L |
 
 ## Network shares (SMB, NFS) from the admin page
 
@@ -46,7 +46,9 @@ licences (one is GPL), or support only NFSv4 (see
 [`willscott/go-nfs-client`](https://pkg.go.dev/github.com/gpu-ninja/go-nfs-client) and
 [`go-nfs`](https://pkg.go.dev/github.com/willscott/go-nfs), which is a server).
 
-**Recommendation:** build A. It answers "point to network shares through the admin page" for NFS and SMB alike, in a day
+**Status:** option A is built (the **Network shares** tab, see the README). B and C are not planned.
+
+**Recommendation (written before building A):** build A. It answers "point to network shares through the admin page" for NFS and SMB alike, in a day
 or two, with no dependency. Consider B only if a built-in connection to a Windows file server, without any mount, turns
 out to be essential.
 

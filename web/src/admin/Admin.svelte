@@ -3,6 +3,7 @@
   import { fmtBytes, modeLabel, fmtDateTime } from '../lib/format.js'
   import { setupSteps } from '../lib/checklist.js'
   import About from './About.svelte'
+  import NetworkShares from './NetworkShares.svelte'
   import FileManager from './FileManager.svelte'
   import FileIcon from '../public/FileIcon.svelte'
   import { parseHash, fileHash } from '../lib/filemanager.js'
@@ -29,6 +30,8 @@
   let tick = $state(Date.now())
   setInterval(() => (tick = Date.now()), 1000)
   let loaded = $state(false) // the first refresh has finished
+  let netShares = $state(null) // what /api/network-shares said, or null
+  const networkOf = (r) => netShares?.shares?.find((s) => s.id === r.id)?.network ?? null
   let publicUrl = $state('') // saved on the server
   let publicInput = $state('')
 
@@ -48,7 +51,7 @@
   const fsShare = $derived(route.view === 'files' ? roots.find((r) => r.id === route.root) : null)
   const show = (v) => {
     route = { view: v }
-    history.replaceState(null, '', v === 'about' ? '#about' : location.pathname)
+    history.replaceState(null, '', v === 'about' ? '#about' : v === 'network' ? '#network' : location.pathname)
   }
   function openFiles(r, path = '') {
     route = { view: 'files', root: r.id, path }
@@ -56,7 +59,7 @@
   }
   window.addEventListener('hashchange', () => (route = parseHash(location.hash))) // links and the back button
   $effect(() => {
-    document.title = view === 'about' ? 'About · dropbridge admin' : view === 'files' ? `${fsShare?.name ?? 'Files'} · files · dropbridge admin` : 'dropbridge admin'
+    document.title = view === 'about' ? 'About · dropbridge admin' : view === 'network' ? 'Network shares · dropbridge admin' : view === 'files' ? `${fsShare?.name ?? 'Files'} · files · dropbridge admin` : 'dropbridge admin'
   })
   $effect(() => {
     if (view === 'files' && authed && loaded && !fsShare) show('shares') // that share no longer exists
@@ -102,6 +105,7 @@
       globalKbps = s.globalKbps
       globalInput = String(s.globalKbps)
       closing = await api('GET', '/api/closing').catch(() => null)
+      netShares = await api('GET', '/api/network-shares').catch(() => null)
       publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
       publicInput = publicUrl
       if (showAudit) await loadAudit(false)
@@ -145,11 +149,11 @@
   }
 
   // ---- folders -------------------------------------------------------------------
-  async function openPicker() {
+  async function openPicker(path = '') {
     picking = true
     newName = ''
     readOnly = false
-    await browse('')
+    await browse(typeof path === 'string' ? path : '')
   }
   const browse = (p) =>
     guard(async () => {
@@ -284,6 +288,7 @@
     {#if authed}
       <nav class="tabs" aria-label="Sections">
         <button class="quiet" aria-current={view === 'shares' ? 'page' : undefined} onclick={() => show('shares')}>Shares</button>
+        <button class="quiet" aria-current={view === 'network' ? 'page' : undefined} onclick={() => show('network')}>Network shares</button>
         <button class="quiet" aria-current={view === 'about' ? 'page' : undefined} onclick={() => show('about')}>About</button>
       </nav>
     {/if}
@@ -308,6 +313,8 @@
     </form>
   {:else if view === 'about'}
     <About onerror={(m) => (error = m)} />
+  {:else if view === 'network'}
+    <NetworkShares onshare={(p) => { show('shares'); openPicker(p) }} onerror={(m) => (error = m)} />
   {:else if view === 'files'}
     {#if fsShare}
       <FileManager share={fsShare} bind:path={route.path} onpath={(p) => history.replaceState(null, '', fileHash(route.root, p))} onback={() => show('shares')} {say} fail={(m) => (error = m)} />
@@ -427,7 +434,7 @@
       {#each roots as r (r.id)}
         <div class="row wrap list">
           <div class="info">
-            <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">read-only</span>{/if}
+            <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">read-only</span>{/if}{#if networkOf(r)}<span class="pill" title={`On the network: ${networkOf(r).source}`}>{networkOf(r).kind === 'nfs' ? 'NFS' : networkOf(r).kind === 'smb' ? 'SMB' : 'Network'}</span>{/if}
             <div class="muted">{r.path}</div>
           </div>
           <div class="actions">

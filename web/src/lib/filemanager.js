@@ -2,10 +2,11 @@
 
 const ROOT_ID = /^[1-9]\d*$/
 
-/** What the URL hash asks for: {view:'shares'} | {view:'about'} | {view:'files', root, path}. */
+/** What the URL hash asks for: {view:'shares'} | {view:'about'} | {view:'network'} | {view:'files', root, path}. */
 export function parseHash(hash) {
   const h = (hash || '').replace(/^#/, '')
   if (h === 'about') return { view: 'about' }
+  if (h === 'network') return { view: 'network' }
   if (h.startsWith('files/')) {
     const [id, ...segs] = h.slice(6).split('/')
     if (!ROOT_ID.test(id)) return { view: 'shares' }

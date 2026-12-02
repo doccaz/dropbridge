@@ -3,6 +3,15 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **Network shares tab** in the admin: lists the NFS, SMB and other network file systems mounted where dropbridge can see
+  them (with size and free space and a "Share this folder…" button), marks which shared folders are on the network, and
+  generates the settings that mount a new NFS or SMB share for Docker Compose, Kubernetes and a Linux host. dropbridge
+  itself mounts nothing and stores no network credentials.
+- `GET /api/network-shares` (admin).
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
