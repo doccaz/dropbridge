@@ -3,6 +3,9 @@
   import { fmtBytes, modeLabel, fmtDateTime } from '../lib/format.js'
   import { setupSteps } from '../lib/checklist.js'
   import About from './About.svelte'
+  import FileManager from './FileManager.svelte'
+  import FileIcon from '../public/FileIcon.svelte'
+  import { parseHash, fileHash } from '../lib/filemanager.js'
   import Theme from '../lib/Theme.svelte'
   import { editState, editBody } from '../lib/linkedit.js'
 
@@ -10,6 +13,11 @@
   let tokenInput = $state('')
   let error = $state('')
   let notice = $state('')
+  let noticeAction = $state(null) // {label, run}: for example Undo
+  const say = (msg, action = null) => {
+    notice = msg
+    noticeAction = action
+  }
   let roots = $state([])
   let links = $state([])
   let globalKbps = $state(0)
@@ -20,6 +28,7 @@
   let showAudit = $state(false)
   let tick = $state(Date.now())
   setInterval(() => (tick = Date.now()), 1000)
+  let loaded = $state(false) // the first refresh has finished
   let publicUrl = $state('') // saved on the server
   let publicInput = $state('')
 
@@ -34,14 +43,23 @@
   // link form
   let form = $state(null)
   let edit = $state(null) // the edit-link form, or null
-  let view = $state(location.hash === '#about' ? 'about' : 'shares') // shares | about
+  let route = $state(parseHash(location.hash)) // {view:'shares'} | {view:'about'} | {view:'files', root, path}
+  const view = $derived(route.view)
+  const fsShare = $derived(route.view === 'files' ? roots.find((r) => r.id === route.root) : null)
   const show = (v) => {
-    view = v
+    route = { view: v }
     history.replaceState(null, '', v === 'about' ? '#about' : location.pathname)
   }
-  window.addEventListener('hashchange', () => (view = location.hash === '#about' ? 'about' : 'shares')) // links and the back button
+  function openFiles(r, path = '') {
+    route = { view: 'files', root: r.id, path }
+    history.replaceState(null, '', fileHash(r.id, path))
+  }
+  window.addEventListener('hashchange', () => (route = parseHash(location.hash))) // links and the back button
   $effect(() => {
-    document.title = view === 'about' ? 'About · dropbridge admin' : 'dropbridge admin'
+    document.title = view === 'about' ? 'About · dropbridge admin' : view === 'files' ? `${fsShare?.name ?? 'Files'} · files · dropbridge admin` : 'dropbridge admin'
+  })
+  $effect(() => {
+    if (view === 'files' && authed && loaded && !fsShare) show('shares') // that share no longer exists
   })
   let copiedId = $state(0) // the link whose Copy button just worked
   let hideSetup = $state(localStorage.getItem('dropbridge.hideSetup') === '1')
@@ -50,7 +68,8 @@
   let noticeTimer
   $effect(() => {
     clearTimeout(noticeTimer)
-    if (notice) noticeTimer = setTimeout(() => (notice = ''), 7000)
+    if (!notice) noticeAction = null
+    else noticeTimer = setTimeout(() => (notice = ''), noticeAction ? 15000 : 7000)
   })
   let confirming = $state('') // 'root:3' | 'link:7'
 
@@ -86,6 +105,7 @@
       publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
       publicInput = publicUrl
       if (showAudit) await loadAudit(false)
+      loaded = true
     })
 
   // ---- closing time and audit log ---------------------------------------------------
@@ -99,7 +119,7 @@
   }
   async function setClosing(action, minutes) {
     const c = await guard(() => api('POST', '/api/closing', { action, ...(minutes ? { minutes } : {}) }))
-    if (c) { closing = c; notice = action === 'close' ? 'The public side is closed.' : 'Closing time updated.' }
+    if (c) { closing = c; say(action === 'close' ? 'The public side is closed.' : 'Closing time updated.') }
   }
   async function loadAudit(more) {
     const before = more && audit.length ? audit.at(-1).id : 0
@@ -119,7 +139,7 @@
   async function saveGlobal() {
     const ok = await guard(() => api('PUT', '/api/settings', { globalKbps: Number(globalInput) || 0 }))
     if (ok) {
-      notice = 'Bandwidth limit updated.'
+      say('Bandwidth limit updated.')
       await refresh()
     }
   }
@@ -137,6 +157,16 @@
       browsePath = p
     })
   const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
+  let newFolder = $state('')
+  async function makeFolder() {
+    const name = newFolder.trim()
+    const r = await guard(() => api('POST', '/api/browse/mkdir', { path: browsePath, name }))
+    if (r) {
+      newFolder = ''
+      say(`Created the folder “${name}”. Open it and share it.`)
+      await browse(browsePath)
+    }
+  }
 
   async function addRoot() {
     const name = newName.trim() || (crumbs.at(-1) ?? 'shared')
@@ -176,7 +206,7 @@
     )
     if (created) {
       form = null
-      notice = 'Link created. Copy it below.'
+      say('Link created. Copy it below.')
       await refresh()
     }
   }
@@ -194,13 +224,13 @@
     }
     if (!r.changed.length) {
       edit = null
-      notice = 'Nothing was changed.'
+      say('Nothing was changed.')
       return
     }
     const done = await guard(() => api('PATCH', '/api/links/' + edit.id, r.body))
     if (done) {
       edit = null
-      notice = `Link updated (${r.changed.join(', ')}).` + (r.signsOut ? ' People who were already inside have to open it again' + (r.body.password ? ' and enter the password.' : '.') : '')
+      say(`Link updated (${r.changed.join(', ')}).` + (r.signsOut ? ' People who were already inside have to open it again' + (r.body.password ? ' and enter the password.' : '.') : ''))
       await refresh()
     }
   }
@@ -222,9 +252,9 @@
       await navigator.clipboard.writeText(url)
       copiedId = l.id
       setTimeout(() => (copiedId === l.id ? (copiedId = 0) : 0), 2500)
-      notice = 'Link copied to the clipboard.' + hint
+      say('Link copied to the clipboard.' + hint)
     } catch {
-      notice = url + hint
+      say(url + hint)
     }
   }
   async function savePublicUrl() {
@@ -232,7 +262,7 @@
     if (r) {
       publicUrl = r.url
       publicInput = r.url
-      notice = r.url ? 'Public address saved.' : 'Public address cleared.'
+      say(r.url ? 'Public address saved.' : 'Public address cleared.')
     }
   }
   const expiry = (l) => fmtDateTime(l.expiresAt) || 'never'
@@ -264,7 +294,7 @@
   {#if error || notice}
     <div class="toasts">
       {#if error}<p class="toast err" role="alert"><span class="grow">{error}</span><button class="quiet icon" onclick={() => (error = '')}>Dismiss</button></p>{/if}
-      {#if notice}<p class="toast" role="status"><span class="grow">{notice}</span><button class="quiet icon" onclick={() => (notice = '')}>Dismiss</button></p>{/if}
+      {#if notice}<p class="toast" role="status"><span class="grow">{notice}</span>{#if noticeAction}<button class="primary icon" onclick={() => { const a = noticeAction; notice = ''; a.run() }}>{noticeAction.label}</button>{/if}<button class="quiet icon" onclick={() => (notice = '')}>Dismiss</button></p>{/if}
     </div>
   {/if}
 
@@ -278,6 +308,12 @@
     </form>
   {:else if view === 'about'}
     <About onerror={(m) => (error = m)} />
+  {:else if view === 'files'}
+    {#if fsShare}
+      <FileManager share={fsShare} bind:path={route.path} onpath={(p) => history.replaceState(null, '', fileHash(route.root, p))} onback={() => show('shares')} {say} fail={(m) => (error = m)} />
+    {:else}
+      <p class="muted">Loading…</p>
+    {/if}
   {:else}
     {#if !setup.complete && !hideSetup}
       <section class="card setup" aria-labelledby="setup-h">
@@ -395,6 +431,7 @@
             <div class="muted">{r.path}</div>
           </div>
           <div class="actions">
+          <button onclick={() => openFiles(r)} aria-label={`Browse files in ${r.name}`}>Browse files</button>
           <button onclick={() => newLinkForm(r)}>New link…</button>
           {#if confirming === 'root:' + r.id}
             <button class="danger" onclick={() => removeRoot(r)}>
@@ -447,10 +484,14 @@
           {#each crumbs as c, i}<span>/</span><button onclick={() => browse(crumbPath(i))}>{c}</button>{/each}
         </div>
         {#each entries as e (e.path)}
-          <div class="row"><button class="grow dir" onclick={() => browse(e.path)}>📁 {e.name}</button></div>
+          <div class="row"><FileIcon kind="folder" /><button class="grow dir" onclick={() => browse(e.path)}>{e.name}</button></div>
         {:else}
           <p class="muted">No sub-folders here.</p>
         {/each}
+        <form class="row wrap" onsubmit={(ev) => { ev.preventDefault(); makeFolder() }}>
+          <input class="name-input" type="text" aria-label="Name of a new folder to make here" placeholder="New folder name" bind:value={newFolder} maxlength="255" />
+          <button disabled={!newFolder.trim()}>Make this folder</button>
+        </form>
         <div class="row wrap">
           <input class="name-input" type="text" aria-label="Name for this share" placeholder={crumbs.at(-1) ?? 'Name'} bind:value={newName} maxlength="64" />
           <label class="muted"><input type="checkbox" bind:checked={readOnly} /> read-only</label>

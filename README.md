@@ -60,6 +60,21 @@ message, `/healthz` stays green, and nothing is deleted. The admin page can exte
 The admin page also shows an activity log (link opened, wrong passwords, downloads, uploads, admin changes). Link
 tokens and passwords are never written to it.
 
+## Managing the files in a share
+
+**Browse files** on a shared folder (in the admin) opens a file manager: make folders, rename, move and delete. It only
+exists in the admin, which is not reachable by customers.
+
+- **Nothing is ever overwritten.** A rename or move onto a name that is taken is refused.
+- **Delete goes to the trash**, a hidden `.dropbridge-trash` folder at the top of the share, so it is one fast rename on the
+  same disk. A toast offers **Undo**, and the Trash panel restores items or deletes them for good. Items are removed
+  automatically after `--trash-days` days (7 by default).
+- **Links are protected.** Renaming, moving or deleting a folder that a live link points into asks first and names the links.
+- **Read-only shares** cannot be changed at all, and customers can neither see nor reach the trash.
+- Every action is recorded in the activity log with who did it. The permissions (`files.rename`, `files.move`,
+  `files.delete` and so on) go through one small check, so accounts could be added later without touching the handlers.
+- The folder picker can **make a folder**, so a share can be created on an empty volume (the container image has no shell).
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota
