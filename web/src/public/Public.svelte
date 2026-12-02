@@ -17,6 +17,7 @@
   import FileIcon from './FileIcon.svelte'
   import { transferVerb, progressOf, announcements } from '../lib/transfers.js'
   import { fileKind, viewEntries } from '../lib/filelist.js'
+  import { partitionFiles, rulesLine, acceptAttr } from '../lib/linkrules.js'
 
   let phase = $state('loading') // loading | password | ready | closed
   const home = typeof location !== 'undefined' ? homeUrl(location.hostname, location.protocol) : ''
@@ -177,8 +178,13 @@
     })
   }
 
+  // what the link refuses (by type or size) is not queued: a folder of hundreds of unwanted files becomes one notice,
+  // not hundreds of failures. The server enforces the same rules, so this is only for the customer's benefit.
+  let skippedNote = $state(0)
   function addFiles(list, prefix = cwd) {
-    for (const f of list) addUpload(f, join(prefix, f.webkitRelativePath || f.name))
+    const { ok, skipped } = partitionFiles(list, me, (f) => f.webkitRelativePath || f.name)
+    skippedNote = skipped
+    for (const f of ok) addUpload(f, join(prefix, f.webkitRelativePath || f.name))
   }
 
   // Recursively collect files from a drag-and-drop (supports folders).
@@ -210,7 +216,9 @@
     if (!me?.canUpload) return
     const items = [...(ev.dataTransfer.items || [])]
     if (items.length && items[0].webkitGetAsEntry) {
-      for (const { file, path } of await collect(items)) addUpload(file, join(cwd, path))
+      const { ok, skipped } = partitionFiles(await collect(items), me, (e) => e.path)
+      skippedNote = skipped
+      for (const { file, path } of ok) addUpload(file, join(cwd, path))
     } else addFiles([...ev.dataTransfer.files])
   }
 
@@ -373,6 +381,12 @@
     {#if closesIn < 60 * 60 * 1000}
       <p class="notice" role="status">{t('pub.closesIn', { n: Math.max(1, Math.round(closesIn / 60000)) })}</p>
     {/if}
+    {#if me.message}
+      <section class="card message" aria-labelledby="msg-h">
+        <h3 id="msg-h">{t('pub.messageTitle')}</h3>
+        <p class="note" tabindex="0">{me.message}</p>
+      </section>
+    {/if}
     {#if me.canUpload}
       <div class="drop" class:over role="region" aria-label={t('pub.dropAria')}
         ondragover={(e) => { e.preventDefault(); over = true }} ondragleave={() => (over = false)} ondrop={onDrop}>
@@ -381,8 +395,10 @@
           <button onclick={() => fileInput.click()}>{t('pub.chooseFiles')}</button>
           <button onclick={() => dirInput.click()}>{t('pub.chooseFolder')}</button>
         </p>
-        <input bind:this={fileInput} type="file" multiple hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
+        <input bind:this={fileInput} type="file" multiple hidden accept={acceptAttr(me.allowedTypes)} onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
         <input bind:this={dirInput} type="file" webkitdirectory hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
+        {#if rulesLine(me)}<p class="muted">{rulesLine(me)}</p>{/if}
+        {#if skippedNote}<p class="notice" role="status">{t('rules.skipped', { n: skippedNote })}</p>{/if}
         {#if me.maxBytes}<p class="muted">{t('pub.quota', { used: fmtBytes(me.usedBytes), max: fmtBytes(me.maxBytes) })}</p>{/if}
         {#if me.rateKbps}<p class="muted">{t('pub.rateLimit', { rate: fmtBytes(me.rateKbps * 1024) + '/s' })}</p>{/if}
       </div>

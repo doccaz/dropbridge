@@ -176,6 +176,26 @@ browser. Numbers, dates and plurals follow the language. To add a language, copy
 values (keep the keys and the `{placeholders}`), and register it in `web/src/lib/i18n-core.js`; `npm test` fails if a key or
 placeholder is missing, or if English is typed straight into a label.
 
+## What a link says and asks
+
+Each link can carry three more settings, set when it is created and changeable later:
+
+- **A message** (plain text, up to 2000 characters) shown above the upload area once the customer is inside: "Upload the
+  logs, named by date." It is never shown on the password screen or to someone who is not signed in.
+- **Accepted file types** (`pdf, zip, tar.gz`): an upload is refused unless the file's name ends with one of them,
+  compared without regard to case. The file's own name decides, so `report.pdf.exe` is not a PDF. Empty means any file.
+- **Largest single file** (MiB): a file over the limit is refused at the start, before anything is reserved or stored.
+  This is separate from the link's total upload quota.
+
+The customer page applies the same rules before it queues anything, so a folder with hundreds of unwanted files becomes one
+notice ("2 files were not added") instead of a failure for each, and says what is accepted. The server enforces them
+regardless. New rules apply to uploads that start after the change; an upload that was already running is ended, and its
+quota freed, when the customer tries to resume it.
+
+**Copy invitation** next to a link copies a ready-to-send text: the address on a line of its own, what the link allows, when
+it ends, the rules and your message. It never contains the password (which is stored only as a hash); it says the password
+comes separately. The text is in the language the admin page is shown in.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

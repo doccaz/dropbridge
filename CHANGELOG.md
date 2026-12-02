@@ -20,6 +20,10 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
   is still one text for unknown, withdrawn and expired links. All text lives in `web/src/lib/i18n/` (one file per
   language), with tests that keep the two in step. What stays English on purpose: the bug-report block on the About page,
   the generated mount settings (they are configuration files), and the raw messages the server returns to the admin.
+- Links can carry a message for the customer, a list of accepted file types and a largest-single-file size (schema v7).
+  Refused uploads (415 wrong type, 413 too large) use no quota, leave no staging file and raise no alarms; the customer page
+  filters before queueing and says what is accepted. **Copy invitation** builds a ready-to-send text (never with the
+  password). Existing links are unchanged.
 - Docs: what to do when a network mount hangs (lazy unmount on the host, and why dropbridge does not do it).
 
 ## [0.3.0] - 2026-12-02

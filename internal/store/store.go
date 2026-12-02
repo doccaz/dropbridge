@@ -103,6 +103,11 @@ var migrations = []string{
 	// v6: when a link was first opened, so "first opened" is announced once and survives restarts. Links that were
 	// opened before this version get their first recorded visit, not 0, so they are not announced as new.
 	`ALTER TABLE links ADD COLUMN opened_at INTEGER NOT NULL DEFAULT 0;` + backfillOpenedSQL,
+	// v7: what a link tells and asks of its customer: a message shown on the page, the kinds of file an upload
+	// may be (comma-separated, normalised extensions; empty = any) and the largest single file (0 = no limit).
+	`ALTER TABLE links ADD COLUMN message TEXT NOT NULL DEFAULT '';
+	ALTER TABLE links ADD COLUMN allowed_types TEXT NOT NULL DEFAULT '';
+	ALTER TABLE links ADD COLUMN max_file_bytes INTEGER NOT NULL DEFAULT 0;`,
 }
 
 const backfillOpenedSQL = `UPDATE links SET opened_at = (SELECT MIN(ts) FROM audit WHERE link_id = links.id AND event = 'session_start')

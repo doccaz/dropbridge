@@ -43,7 +43,10 @@ type Link struct {
 	ExpiresAt    time.Time `json:"expiresAt"` // zero = never
 	MaxBytes     int64     `json:"maxBytes"`  // 0 = unlimited
 	UsedBytes    int64     `json:"usedBytes"`
-	RateKbps     int64     `json:"rateKbps"` // 0 = unlimited
+	RateKbps     int64     `json:"rateKbps"`     // 0 = unlimited
+	Message      string    `json:"message"`      // shown to the customer on the page
+	AllowedTypes string    `json:"allowedTypes"` // normalised, comma-separated; empty = any kind of file
+	MaxFileBytes int64     `json:"maxFileBytes"` // largest single upload; 0 = no limit
 	Created      time.Time `json:"created"`
 	Revoked      bool      `json:"revoked"`
 }
@@ -58,6 +61,9 @@ type NewLink struct {
 	ExpiresAt    time.Time
 	MaxBytes     int64
 	RateKbps     int64
+	Message      string
+	AllowedTypes string // already normalised (NormalizeTypes)
+	MaxFileBytes int64
 }
 
 // State reports whether the link may currently be used.
@@ -109,8 +115,8 @@ func (s *Store) CreateLink(n NewLink) (Link, error) {
 		return Link{}, ErrModeNotAllowed
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	res, err := s.db.Exec(`INSERT INTO links(token,label,root_id,subpath,mode,password_hash,expires_at,max_bytes,rate_kbps,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`, n.Token, n.Label, n.RootID, n.Subpath, string(n.Mode), n.PasswordHash, unix(n.ExpiresAt), n.MaxBytes, n.RateKbps, now.Unix())
+	res, err := s.db.Exec(`INSERT INTO links(token,label,root_id,subpath,mode,password_hash,expires_at,max_bytes,rate_kbps,created_at,message,allowed_types,max_file_bytes)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, n.Token, n.Label, n.RootID, n.Subpath, string(n.Mode), n.PasswordHash, unix(n.ExpiresAt), n.MaxBytes, n.RateKbps, now.Unix(), n.Message, n.AllowedTypes, n.MaxFileBytes)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Link{}, ErrExists
@@ -120,10 +126,10 @@ func (s *Store) CreateLink(n NewLink) (Link, error) {
 	id, _ := res.LastInsertId()
 	return Link{ID: id, Token: n.Token, Label: n.Label, RootID: n.RootID, Subpath: n.Subpath, Mode: n.Mode,
 		PasswordHash: n.PasswordHash, HasPassword: n.PasswordHash != "", ExpiresAt: n.ExpiresAt.UTC(),
-		MaxBytes: n.MaxBytes, RateKbps: n.RateKbps, Created: now}, nil
+		MaxBytes: n.MaxBytes, RateKbps: n.RateKbps, Created: now, Message: n.Message, AllowedTypes: n.AllowedTypes, MaxFileBytes: n.MaxFileBytes}, nil
 }
 
-const linkCols = `l.id,l.token,l.label,l.root_id,l.subpath,l.mode,l.password_hash,l.expires_at,l.max_bytes,l.used_bytes,l.rate_kbps,l.created_at,l.revoked_at`
+const linkCols = `l.id,l.token,l.label,l.root_id,l.subpath,l.mode,l.password_hash,l.expires_at,l.max_bytes,l.used_bytes,l.rate_kbps,l.created_at,l.revoked_at,l.message,l.allowed_types,l.max_file_bytes`
 
 type scanner interface{ Scan(...any) error }
 
@@ -131,7 +137,7 @@ func scanLink(sc scanner) (Link, error) {
 	var l Link
 	var mode string
 	var exp, created, revoked int64
-	if err := sc.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked); err != nil {
+	if err := sc.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes); err != nil {
 		return Link{}, err
 	}
 	l.Mode, l.HasPassword = Mode(mode), l.PasswordHash != ""
@@ -146,7 +152,7 @@ func scanJoined(row *sql.Row) (Link, Root, error) {
 	var r Root
 	var mode string
 	var exp, created, revoked, rro, rts int64
-	err := row.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked,
+	err := row.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes,
 		&r.ID, &r.Name, &r.Path, &rro, &rts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Link{}, Root{}, ErrNotFound
@@ -246,6 +252,9 @@ type LinkUpdate struct {
 	ExpiresAt    *time.Time
 	MaxBytes     *int64
 	RateKbps     *int64
+	Message      *string
+	AllowedTypes *string
+	MaxFileBytes *int64
 }
 
 // UpdateLink applies u with the same rules as CreateLink (a read-only folder keeps download-only links) and
@@ -287,8 +296,17 @@ func (s *Store) UpdateLink(id int64, u LinkUpdate) (Link, error) {
 	if u.RateKbps != nil {
 		l.RateKbps = *u.RateKbps
 	}
-	if _, err := tx.Exec(`UPDATE links SET label=?, mode=?, password_hash=?, expires_at=?, max_bytes=?, rate_kbps=? WHERE id=?`,
-		l.Label, string(l.Mode), l.PasswordHash, unix(l.ExpiresAt), l.MaxBytes, l.RateKbps, id); err != nil {
+	if u.Message != nil {
+		l.Message = *u.Message
+	}
+	if u.AllowedTypes != nil {
+		l.AllowedTypes = *u.AllowedTypes
+	}
+	if u.MaxFileBytes != nil {
+		l.MaxFileBytes = *u.MaxFileBytes
+	}
+	if _, err := tx.Exec(`UPDATE links SET label=?, mode=?, password_hash=?, expires_at=?, max_bytes=?, rate_kbps=?, message=?, allowed_types=?, max_file_bytes=? WHERE id=?`,
+		l.Label, string(l.Mode), l.PasswordHash, unix(l.ExpiresAt), l.MaxBytes, l.RateKbps, l.Message, l.AllowedTypes, l.MaxFileBytes, id); err != nil {
 		return Link{}, err
 	}
 	return l, tx.Commit()

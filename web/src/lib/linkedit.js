@@ -1,4 +1,5 @@
 import { t } from './i18n.svelte.js'
+import { normalizeTypes } from './linkrules.js'
 
 // The edit-link form: what it starts from, and the smallest request that makes the changes asked for.
 const MiB = 1024 * 1024
@@ -17,6 +18,9 @@ export function editState(link, root) {
     hours: '24',
     maxMiB: String(Math.round((link.maxBytes || 0) / MiB)),
     rateKbps: String(link.rateKbps || 0),
+    message: link.message || '',
+    types: (link.allowedTypes || '').split(',').filter(Boolean).join(', '),
+    maxFileMiB: String(Math.round((link.maxFileBytes || 0) / MiB)),
   }
 }
 
@@ -51,5 +55,13 @@ export function editBody(link, s) {
   if (Number(s.maxMiB) !== quota) (body.maxMiB = Number(s.maxMiB)), changed.push('quota')
   if (!whole(s.rateKbps, 0, 1 << 30)) return { error: t('edit.err.speed') }
   if (Number(s.rateKbps) !== (link.rateKbps || 0)) (body.rateKbps = Number(s.rateKbps)), changed.push('speed limit')
+  if ([...String(s.message ?? '')].length > 2000) return { error: t('edit.err.message') }
+  if ((s.message ?? '') !== (link.message || '')) (body.message = s.message ?? ''), changed.push('message')
+  const types = normalizeTypes(s.types ?? '')
+  if (types.error) return { error: types.error }
+  if (types.value !== (link.allowedTypes || '')) (body.allowedTypes = types.value), changed.push('file types')
+  const fileMiB = Math.round((link.maxFileBytes || 0) / MiB)
+  if (!whole(s.maxFileMiB ?? '0', 0, 1 << 23)) return { error: t('edit.err.maxFile') }
+  if (Number(s.maxFileMiB ?? 0) !== fileMiB) (body.maxFileMiB = Number(s.maxFileMiB)), changed.push('file size limit')
   return { body, changed, signsOut }
 }

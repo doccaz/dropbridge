@@ -49,3 +49,36 @@ describe('editState / editBody', () => {
     expect(editState({ ...link, mode: 'download' }, { readOnly: true }).readOnly).toBe(true)
   })
 })
+
+describe('link rules in the edit form', () => {
+  const link = { id: 1, label: 'A', mode: 'upload', hasPassword: false, maxBytes: 0, rateKbps: 0, expiresAt: '0001-01-01T00:00:00Z', message: 'Hi', allowedTypes: '.pdf,.zip', maxFileBytes: 50 * 1024 * 1024 }
+  const root = { readOnly: false }
+  it('starts from what the link has', () => {
+    const s = editState(link, root)
+    expect(s.message).toBe('Hi')
+    expect(s.types).toBe('.pdf, .zip')
+    expect(s.maxFileMiB).toBe('50')
+    expect(editBody(link, s)).toEqual({ body: {}, changed: [], signsOut: false })
+  })
+  it('sends only what changed, with the types normalised', () => {
+    const s = { ...editState(link, root), types: 'PDF, docx', maxFileMiB: '10' }
+    const r = editBody(link, s)
+    expect(r.body).toEqual({ allowedTypes: '.pdf,.docx', maxFileMiB: 10 })
+    expect(r.changed).toEqual(['file types', 'file size limit'])
+  })
+  it('can clear all three', () => {
+    const r = editBody(link, { ...editState(link, root), message: '', types: '', maxFileMiB: '0' })
+    expect(r.body).toEqual({ message: '', allowedTypes: '', maxFileMiB: 0 })
+    expect(r.changed).toEqual(['message', 'file types', 'file size limit'])
+  })
+  it('does not call a re-ordered or re-cased list a change', () => {
+    expect(editBody(link, { ...editState(link, root), types: 'ZIP .pdf' }).changed).toEqual(['file types']) // order is part of the stored value
+    expect(editBody(link, { ...editState(link, root), types: '.PDF,  zip' }).changed).toEqual([])
+  })
+  it('refuses what the server would refuse', () => {
+    expect(editBody(link, { ...editState(link, root), types: '../x' }).error).toBeTruthy()
+    expect(editBody(link, { ...editState(link, root), message: 'x'.repeat(2001) }).error).toBeTruthy()
+    expect(editBody(link, { ...editState(link, root), message: 'é'.repeat(2000) }).error).toBeFalsy() // counted in characters, as the server does
+    for (const bad of ['-1', 'abc', '1.5', '99999999999']) expect(editBody(link, { ...editState(link, root), maxFileMiB: bad }).error, bad).toBeTruthy()
+  })
+})

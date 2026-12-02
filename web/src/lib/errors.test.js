@@ -5,6 +5,24 @@ import { setLang } from './i18n.svelte.js'
 
 afterEach(() => setLang('en', { persist: false }))
 
+describe('errorText: link rules', () => {
+  // the exact words the server sends (internal/server/public.go: msgTooLarge, msgWrongType, and the quota text)
+  const tooLarge = 'that file is larger than this link allows'
+  const wrongType = 'this link does not accept that kind of file'
+  it('tells a file that is too large from a used-up quota, though both are 413', () => {
+    expect(errorText(new ApiError(413, tooLarge))).toBe('That file is larger than this link allows.')
+    expect(errorText(new ApiError(413, 'upload quota exceeded'))).toBe('Upload quota exceeded.')
+    setLang('pt-BR', { persist: false })
+    expect(errorText(new ApiError(413, tooLarge))).toBe('Esse arquivo é maior do que este link permite.')
+    expect(errorText(new ApiError(413, 'upload quota exceeded'))).toBe('Cota de envio excedida.')
+  })
+  it('says a file of the wrong kind is not accepted', () => {
+    expect(errorText(new ApiError(415, wrongType))).toBe('This link does not accept that kind of file.')
+    setLang('pt-BR', { persist: false })
+    expect(errorText(new ApiError(415, wrongType))).toBe('Este link não aceita esse tipo de arquivo.')
+  })
+})
+
 describe('errorText', () => {
   it('keeps the words the customer has always seen, in English', () => {
     expect(errorText(new ApiError(413, 'upload quota exceeded'))).toBe('Upload quota exceeded.')

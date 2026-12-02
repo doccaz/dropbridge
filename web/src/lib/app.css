@@ -54,7 +54,7 @@ a.zip { margin-left: auto; border-color: var(--line-strong); color: var(--fg) }
 button.quiet, .crumbs button, button.dir { border-color: transparent; background: transparent }
 button.quiet:hover:not(:disabled), .crumbs button:hover, button.dir:hover { background: var(--accent-soft) }
 
-input[type=text], input[type=password], select {
+input[type=text], input[type=password], textarea, select {
   font: inherit; min-height: var(--control); padding: 0 .65rem; min-width: 0; color: var(--fg); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--r);
 }
@@ -214,3 +214,12 @@ dialog.preview .nopdf .row { justify-content: center; border-bottom: 0 }
 }
 
 .card.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-fg); padding: 12px 14px; margin-bottom: 12px; }
+
+textarea { width: 100%; padding: .5rem .65rem; resize: vertical; min-height: 4rem }
+label.grow textarea { display: block; margin-top: var(--s-1) }
+/* the sender's message, and the rules of the link, on the customer page: plain text that keeps its line breaks */
+.note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 12rem; overflow-y: auto } /* a very long message scrolls instead of pushing the upload area off the screen */
+.card.message { border-left: 4px solid var(--primary) }
+.card.message h3 { margin: 0 0 var(--s-2); font-size: var(--text-sm, .9rem) }
+.invite { margin: var(--s-2) 0 var(--s-3) }
+.invite textarea { font-family: ui-monospace, monospace; font-size: .85rem }

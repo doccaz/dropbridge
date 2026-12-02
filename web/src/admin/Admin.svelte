@@ -11,6 +11,8 @@
   import Lang from '../lib/Lang.svelte'
   import { t } from '../lib/i18n.svelte.js'
   import { editState, editBody } from '../lib/linkedit.js'
+  import { normalizeTypes } from '../lib/linkrules.js'
+  import { invitationText } from '../lib/invitation.js'
 
   let authed = $state(!!getToken())
   let tokenInput = $state('')
@@ -205,15 +207,21 @@
   function newLinkForm(root) {
     edit = null
     form = { rootId: root.id, rootName: root.name, readOnly: root.readOnly, label: '', subpath: '', mode: root.readOnly ? 'download' : 'both',
-      password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0 }
+      password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0, message: '', types: '', maxFileMiB: 0 }
   }
 
   async function createLink() {
     const f = form
+    const types = normalizeTypes(f.types)
+    if (types.error) {
+      error = types.error
+      return
+    }
     const created = await guard(() =>
       api('POST', '/api/links', {
         label: f.label.trim(), rootId: f.rootId, subpath: f.subpath.trim(), mode: f.mode, password: f.password,
         expiresHours: Number(f.expiresHours) || 0, maxMiB: Number(f.maxMiB) || 0, rateKbps: Number(f.rateKbps) || 0,
+        message: f.message, allowedTypes: types.value, maxFileMiB: Number(f.maxFileMiB) || 0,
       }),
     )
     if (created) {
@@ -269,6 +277,17 @@
       say(url + hint)
     }
   }
+  let invite = $state(null) // {id, text}: shown when the clipboard is not available
+  async function copyInvitation(l) {
+    const text = invitationText(l, fullUrl(l))
+    try {
+      await navigator.clipboard.writeText(text)
+      invite = null
+      say(t('inv.copied') + (publicUrl ? '' : t('adm.linkCopiedLocal')))
+    } catch {
+      invite = { id: l.id, text }
+    }
+  }
   async function savePublicUrl() {
     const r = await guard(() => api('PUT', '/api/public-url', { url: publicInput }))
     if (r) {
@@ -278,6 +297,11 @@
     }
   }
   const expiry = (l) => fmtDateTime(l.expiresAt) || t('common.never')
+  // a long list would not fit in a pill on a phone: the first few, then how many more
+  const typesShort = (csv) => {
+    const all = csv.split(',')
+    return all.slice(0, 3).join(' ') + (all.length > 3 ? ` +${all.length - 3}` : '')
+  }
   const labelOf = (l) => l.label || t('common.thisShare')
   const stateLabel = (st) => (t('adm.state.' + st) === 'adm.state.' + st ? st : t('adm.state.' + st))
 
@@ -372,13 +396,16 @@
             <span class="pill" title={t('adm.modeTitle')}>{modeLabel(l.mode)}</span>
             <span class="pill">{stateLabel(l.state)}</span>
             {#if l.hasPassword}<span class="pill">{t('adm.passwordPill')}</span>{/if}
+            {#if l.mode !== 'download' && l.allowedTypes}<span class="pill" title={l.allowedTypes.split(',').join(' ')}>{t('adm.typesPill', { types: typesShort(l.allowedTypes) })}</span>{/if}
+            {#if l.mode !== 'download' && l.maxFileBytes}<span class="pill">{t('adm.maxFilePill', { size: fmtBytes(l.maxFileBytes) })}</span>{/if}
             <div class="muted">{l.rootName}{l.subpath ? ' / ' + l.subpath : ''} · {t('adm.expires', { when: expiry(l) })}
               {#if l.rateKbps} · {fmtBytes(l.rateKbps * 1024)}/s{/if}
               {#if l.maxBytes} · {t('adm.quotaShort', { used: fmtBytes(l.usedBytes), max: fmtBytes(l.maxBytes) })}{/if}</div>
           </div>
           {#if l.state === 'active' || l.state === 'expired'}
             <div class="actions">
-            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={t('adm.copyAria', { label: labelOf(l) })}>{copiedId === l.id ? t('common.copied') : t('adm.copyLink')}</button>{/if}
+            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={t('adm.copyAria', { label: labelOf(l) })}>{copiedId === l.id ? t('common.copied') : t('adm.copyLink')}</button>
+            <button onclick={() => copyInvitation(l)} aria-label={t('inv.copyAria', { label: labelOf(l) })}>{t('inv.copy')}</button>{/if}
             <button onclick={() => openEdit(l)} aria-label={t('adm.editAria', { label: labelOf(l) })}>{t('adm.edit')}</button>
             {#if confirming === 'link:' + l.id}
               <button class="danger" onclick={() => revoke(l)}>{t('adm.revokeYes')}</button>
@@ -389,6 +416,13 @@
             </div>
           {/if}
         </div>
+        {#if invite?.id === l.id}
+          <div class="invite" role="group" aria-label={t('inv.title')}>
+            <p class="muted">{t('inv.manual')}</p>
+            <textarea readonly rows="9" aria-label={t('inv.title')} onfocus={(e) => e.currentTarget.select()}>{invite.text}</textarea>
+            <div class="row"><button onclick={() => (invite = null)}>{t('inv.close')}</button></div>
+          </div>
+        {/if}
         {#if edit?.id === l.id}
         <form class="edit" aria-label={t('adm.editForm')} onsubmit={(e) => { e.preventDefault(); saveEdit() }}>
           <div class="row"><label class="grow">{t('adm.label')} <input type="text" bind:value={edit.label} maxlength="100" />
@@ -432,6 +466,16 @@
             <label>{t('adm.quota')} <input type="text" size="6" bind:value={edit.maxMiB} /></label>
             <label>{t('adm.speed')} <input type="text" size="6" bind:value={edit.rateKbps} /></label>
           </div>
+          <div class="row"><label class="grow">{t('adm.message')} <textarea rows="3" maxlength="2000" bind:value={edit.message} placeholder={t('adm.messagePlaceholder')}></textarea>
+              <span class="muted">{t('adm.messageHelp')}</span></label></div>
+          {#if edit.mode !== 'download'}
+            <div class="row">
+              <label class="grow">{t('adm.types')} <input type="text" bind:value={edit.types} placeholder={t('adm.typesPlaceholder')} autocomplete="off" spellcheck="false" />
+                <span class="muted">{t('adm.typesHelp')}</span></label>
+              <label>{t('adm.maxFile')} <input type="text" size="6" bind:value={edit.maxFileMiB} /></label>
+            </div>
+            <p class="muted">{t('adm.rulesApplyNew')}</p>
+          {/if}
           <div class="row"><button class="primary">{t('adm.saveChanges')}</button><button type="button" onclick={() => (edit = null)}>{t('common.cancel')}</button></div>
         </form>
         {/if}
@@ -495,6 +539,15 @@
           <label>{t('adm.quota')} <input type="text" size="6" bind:value={form.maxMiB} /></label>
           <label>{t('adm.speed')} <input type="text" size="6" bind:value={form.rateKbps} /></label>
         </div>
+        <div class="row"><label class="grow">{t('adm.message')} <textarea rows="3" maxlength="2000" bind:value={form.message} placeholder={t('adm.messagePlaceholder')}></textarea>
+            <span class="muted">{t('adm.messageHelp')}</span></label></div>
+        {#if form.mode !== 'download'}
+          <div class="row">
+            <label class="grow">{t('adm.types')} <input type="text" bind:value={form.types} placeholder={t('adm.typesPlaceholder')} autocomplete="off" spellcheck="false" />
+              <span class="muted">{t('adm.typesHelp')}</span></label>
+            <label>{t('adm.maxFile')} <input type="text" size="6" bind:value={form.maxFileMiB} /></label>
+          </div>
+        {/if}
         <div class="row"><button class="primary">{t('adm.createLink')}</button><button type="button" onclick={() => (form = null)}>{t('common.cancel')}</button></div>
       </form>
     {/if}

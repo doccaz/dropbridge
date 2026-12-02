@@ -6,7 +6,9 @@ import { t, lang } from './i18n.svelte.js'
 export function errorText(e) {
   const s = e?.status
   if (s === 0) return /timed out/i.test(e.message) ? t('err.timeout') : t('err.network')
-  if (s === 413) return t('err.quota')
+  // the two 413 answers are told apart by the server's words (pinned by a test on both sides)
+  if (s === 413) return /larger than/i.test(e.message) ? t('err.tooBig') : t('err.quota')
+  if (s === 415) return t('err.wrongType')
   if (s === 507) return t('err.full')
   if (s === 403) return t('err.forbidden')
   if (s === 404) return t('err.notFound')

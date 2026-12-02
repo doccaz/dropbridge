@@ -104,7 +104,7 @@ describe('Uploader', () => {
     expect(srv.log.api.some(([m]) => m === 'DELETE')).toBe(false) // keep the session so it can resume
   })
 
-  it.each([400, 403, 404, 409, 413, 507])('does not retry %i', async (status) => {
+  it.each([400, 403, 404, 409, 413, 415, 507])('does not retry %i', async (status) => {
     const srv = fakeServer({ chunkSize: 4, putImpl: async () => { throw new ApiError(status, 'nope') } })
     const u = mk(srv, 4)
     await u.run()

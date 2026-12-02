@@ -311,6 +311,10 @@ type meView struct {
 	UsedBytes   int64     `json:"usedBytes"`
 	ExpiresAt   time.Time `json:"expiresAt"`
 	ClosesAt    time.Time `json:"closesAt"` // zero when the server has no closing time
+	// what the link tells and asks of the customer; only ever sent to someone who has signed in
+	Message      string   `json:"message"`
+	AllowedTypes []string `json:"allowedTypes"` // empty = any kind of file
+	MaxFileBytes int64    `json:"maxFileBytes"` // 0 = no limit
 }
 
 func (p *public) effectiveRate(l store.Link) int64 {
@@ -337,7 +341,8 @@ func (p *public) meOf(s *session) meView {
 	}
 	return meView{ClosesAt: closes, Label: s.link.Label, CanUpload: s.link.CanUpload(s.root), CanDownload: s.link.CanDownload(s.root),
 		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
-		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt}
+		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt,
+		Message: s.link.Message, AllowedTypes: splitTypes(s.link.AllowedTypes), MaxFileBytes: s.link.MaxFileBytes}
 }
 
 // me is what a returning page (a reload, a new tab) asks for. Unlike the response to starting a session it
@@ -508,6 +513,22 @@ func (p *public) uploadInit(w http.ResponseWriter, r *http.Request, s *session) 
 	rel, err := files.CleanRel(in.Path)
 	if err != nil || rel == "" || in.Size < 0 || in.Size > maxUploadSize || in.ResumeKey == "" || len(in.ResumeKey) > 200 {
 		http.Error(w, "invalid file name, size or resume key", http.StatusBadRequest)
+		return
+	}
+	// the link's rules come before anything is looked up or reserved: a refused file uses no quota, leaves no
+	// staging file and never raises the quota or disk alarms
+	if refusal, status := ruleRefusal(s.link, rel, in.Size); refusal != "" {
+		if stale, err := p.Store.UploadByKey(s.link.ID, in.ResumeKey); err == nil {
+			// a session started under the old rules: end it now so its quota is free at once
+			if sp, err := s.space(); err == nil {
+				sp.Discard(stale.ID)
+				sp.Close()
+			}
+			p.Store.ReleaseBytes(s.link.ID, stale.Size)
+			p.Store.DeleteUpload(stale.ID)
+			p.audit(r, s.link.ID, "upload_abort", stale.RelPath, 0)
+		}
+		http.Error(w, refusal, status)
 		return
 	}
 	if u, err := p.Store.UploadByKey(s.link.ID, in.ResumeKey); err == nil {
@@ -798,4 +819,28 @@ func (p *public) clear(key string) {
 	p.onceMu.Lock()
 	delete(p.once, key)
 	p.onceMu.Unlock()
+}
+
+// The words the page matches on to tell a too-large file from a used-up quota (both are 413).
+const (
+	msgWrongType = "this link does not accept that kind of file"
+	msgTooLarge  = "that file is larger than this link allows"
+)
+
+// ruleRefusal applies the link's own rules to one file. Empty text means the file is fine.
+func ruleRefusal(l store.Link, rel string, size int64) (string, int) {
+	if !store.AllowsFile(l.AllowedTypes, rel) {
+		return msgWrongType, http.StatusUnsupportedMediaType
+	}
+	if l.MaxFileBytes > 0 && size > l.MaxFileBytes {
+		return msgTooLarge, http.StatusRequestEntityTooLarge
+	}
+	return "", 0
+}
+
+func splitTypes(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	return strings.Split(s, ",")
 }

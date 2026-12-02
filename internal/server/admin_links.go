@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/doccaz/dropbridge/internal/auth"
@@ -54,6 +55,9 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 		ExpiresHours int    `json:"expiresHours"` // 0 = never
 		MaxMiB       int64  `json:"maxMiB"`       // upload quota, 0 = unlimited
 		RateKbps     int64  `json:"rateKbps"`     // 0 = unlimited
+		Message      string `json:"message"`      // shown to the customer on the page
+		AllowedTypes string `json:"allowedTypes"` // "pdf, .zip": the kinds of file an upload may be; empty = any
+		MaxFileMiB   int64  `json:"maxFileMiB"`   // largest single upload, 0 = no limit
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
@@ -68,6 +72,11 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 		in.MaxMiB < 0 || in.MaxMiB > 1<<24,
 		!transfer.ValidRate(in.RateKbps):
 		http.Error(w, "invalid label, password, expiry, quota or rate", http.StatusBadRequest)
+		return
+	}
+	message, types, rulesErr := checkRules(in.Message, in.AllowedTypes, in.MaxFileMiB)
+	if rulesErr != "" {
+		http.Error(w, rulesErr, http.StatusBadRequest)
 		return
 	}
 	sub, err := files.CleanRel(in.Subpath)
@@ -97,7 +106,7 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 	}
 	sp.Close()
 
-	n := store.NewLink{Label: in.Label, RootID: root.ID, Subpath: sub, Mode: store.Mode(in.Mode), MaxBytes: in.MaxMiB << 20, RateKbps: in.RateKbps}
+	n := store.NewLink{Label: in.Label, RootID: root.ID, Subpath: sub, Mode: store.Mode(in.Mode), MaxBytes: in.MaxMiB << 20, RateKbps: in.RateKbps, Message: message, AllowedTypes: types, MaxFileBytes: in.MaxFileMiB << 20}
 	if in.ExpiresHours > 0 {
 		n.ExpiresAt = time.Now().Add(time.Duration(in.ExpiresHours) * time.Hour).UTC().Truncate(time.Second)
 	}
@@ -162,6 +171,9 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 		ExpiresHours  *int    `json:"expiresHours"`  // from now; 0 = never
 		MaxMiB        *int64  `json:"maxMiB"`        // 0 = unlimited
 		RateKbps      *int64  `json:"rateKbps"`      // 0 = unlimited
+		Message       *string `json:"message"`
+		AllowedTypes  *string `json:"allowedTypes"`
+		MaxFileMiB    *int64  `json:"maxFileMiB"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
@@ -205,6 +217,37 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 		empty := ""
 		u.PasswordHash = &empty
 		changed = append(changed, "password removed")
+	}
+	if in.Message != nil || in.AllowedTypes != nil || in.MaxFileMiB != nil {
+		var msg, ty string
+		var mib int64
+		if in.Message != nil {
+			msg = *in.Message
+		}
+		if in.AllowedTypes != nil {
+			ty = *in.AllowedTypes
+		}
+		if in.MaxFileMiB != nil {
+			mib = *in.MaxFileMiB
+		}
+		message, types, rulesErr := checkRules(msg, ty, mib)
+		if rulesErr != "" {
+			bad(rulesErr)
+			return
+		}
+		if in.Message != nil {
+			u.Message = &message
+			changed = append(changed, "message")
+		}
+		if in.AllowedTypes != nil {
+			u.AllowedTypes = &types
+			changed = append(changed, "file types")
+		}
+		if in.MaxFileMiB != nil {
+			b := mib << 20
+			u.MaxFileBytes = &b
+			changed = append(changed, "file size limit")
+		}
 	}
 	if in.ExpiresHours != nil {
 		if *in.ExpiresHours < 0 || *in.ExpiresHours > 24*365 {
@@ -263,4 +306,32 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, id, "link_update", strings.Join(changed, ", "), 0)
 	writeJSON(w, http.StatusOK, a.viewOf(l, root.Name))
+}
+
+const maxMessageRunes = 2000
+
+// checkRules validates what a link tells and asks of its customer and returns the stored forms. The message is
+// shown as plain text, but control characters (other than line breaks and tabs) are refused anyway so they can
+// never reach a terminal, a log or a screen reader.
+func checkRules(message, types string, maxFileMiB int64) (msg, normTypes, problem string) {
+	msg = strings.ReplaceAll(message, "\r\n", "\n")
+	if utf8.RuneCountInString(msg) > maxMessageRunes {
+		return "", "", "the message can be at most 2000 characters"
+	}
+	for _, r := range msg {
+		if r == '\n' || r == '\t' {
+			continue
+		}
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return "", "", "the message cannot contain control characters"
+		}
+	}
+	norm, err := store.NormalizeTypes(types)
+	if err != nil {
+		return "", "", err.Error()
+	}
+	if maxFileMiB < 0 || maxFileMiB > 1<<23 {
+		return "", "", "invalid file size limit"
+	}
+	return msg, norm, ""
 }
