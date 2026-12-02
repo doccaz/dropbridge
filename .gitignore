@@ -11,3 +11,4 @@ internal/ui/dist/*
 !internal/ui/dist/.gitkeep
 bin/
 .devdata/
+__pycache__/

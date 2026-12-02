@@ -39,13 +39,15 @@ type AdminConfig struct {
 	TokenHash     string   // HashToken of the admin token
 	AllowedHosts  []string // extra Host header values accepted (default: loopback only)
 	UI            http.Handler
-	OnRevoke      func(linkID int64) // optional: called after a link is revoked
-	Throttle      *throttle.Group    // optional: enables the global bandwidth setting
-	Gate          *Gate              // optional: enables the closing-time controls
-	Now           func() time.Time   // test hook; defaults to time.Now
-	About         AboutInfo          // version, commit and build time shown on the About page
-	Authorizer    Authorizer         // who may change files; nil allows the one administrator everything
-	TrashKeepDays int                // how long deleted items stay recoverable; 0 means 7
+	OnRevoke      func(linkID int64)                    // optional: called after a link is revoked
+	Throttle      *throttle.Group                       // optional: enables the global bandwidth setting
+	Gate          *Gate                                 // optional: enables the closing-time controls
+	Now           func() time.Time                      // test hook; defaults to time.Now
+	About         AboutInfo                             // version, commit and build time shown on the About page
+	Authorizer    Authorizer                            // who may change files; nil allows the one administrator everything
+	TrashKeepDays int                                   // how long deleted items stay recoverable; 0 means 7
+	Mounts        MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
+	Space         func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
 }
 
 type admin struct {
@@ -85,6 +87,7 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/audit", a.auth(a.listAudit))
 	a.registerFileRoutes(mux)
+	mux.Handle("GET /api/network-shares", a.auth(a.networkShares))
 	mux.Handle("GET /api/about", a.auth(a.about))
 	mux.Handle("GET /api/about/licenses", a.auth(a.licenses))
 	mux.Handle("GET /api/public-url", a.auth(a.getPublicURL))
