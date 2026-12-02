@@ -8,6 +8,8 @@
   import FileIcon from '../public/FileIcon.svelte'
   import { parseHash, fileHash } from '../lib/filemanager.js'
   import Theme from '../lib/Theme.svelte'
+  import Lang from '../lib/Lang.svelte'
+  import { t } from '../lib/i18n.svelte.js'
   import { editState, editBody } from '../lib/linkedit.js'
 
   let authed = $state(!!getToken())
@@ -62,7 +64,7 @@
   }
   window.addEventListener('hashchange', () => (route = parseHash(location.hash))) // links and the back button
   $effect(() => {
-    document.title = view === 'about' ? 'About · dropbridge admin' : view === 'network' ? 'Network shares · dropbridge admin' : view === 'files' ? `${fsShare?.name ?? 'Files'} · files · dropbridge admin` : 'dropbridge admin'
+    document.title = view === 'about' ? t('adm.title.about') : view === 'network' ? t('adm.title.network') : view === 'files' ? t('adm.title.files', { name: fsShare?.name ?? t('adm.title.filesFallback') }) : 'dropbridge admin'
   })
   $effect(() => {
     if (view === 'files' && authed && loaded && !fsShare) show('shares') // that share no longer exists
@@ -87,7 +89,7 @@
       if (e instanceof ApiError && e.status === 401) {
         setToken('')
         authed = false
-        error = 'Invalid admin token.'
+        error = t('adm.badToken')
       } else {
         error = e.message
       }
@@ -120,15 +122,15 @@
   // ---- closing time and audit log ---------------------------------------------------
   const noDeadline = (c) => !c || !c.closesAt || c.closesAt.startsWith('0001')
   function countdown(c, now) {
-    if (noDeadline(c)) return 'never closes'
+    if (noDeadline(c)) return t('adm.cd.never')
     const ms = Date.parse(c.closesAt) - now
-    if (ms <= 0) return 'closed'
+    if (ms <= 0) return t('adm.cd.closed')
     const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24)
-    return 'closes in ' + (d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m ${Math.floor(ms / 1000) % 60}s`)
+    return t('adm.cd.in', { x: d ? t('adm.cd.dh', { d, h: h % 24 }) : h ? t('adm.cd.hm', { h, m: m % 60 }) : t('adm.cd.ms', { m, s: Math.floor(ms / 1000) % 60 }) })
   }
   async function setClosing(action, minutes) {
     const c = await guard(() => api('POST', '/api/closing', { action, ...(minutes ? { minutes } : {}) }))
-    if (c) { closing = c; say(action === 'close' ? 'The public side is closed.' : 'Closing time updated.') }
+    if (c) { closing = c; say(action === 'close' ? t('adm.sideClosed') : t('adm.closingUpdated')) }
   }
   async function loadAudit(more) {
     const before = more && audit.length ? audit.at(-1).id : 0
@@ -139,23 +141,19 @@
     showAudit = !showAudit
     if (showAudit) await loadAudit(false)
   }
-  const EVENT_LABEL = {
-    session_start: 'opened link', password_fail: 'wrong password', unknown_token: 'unknown link', download: 'downloaded', preview: 'previewed',
-    upload_complete: 'uploaded', upload_abort: 'upload canceled', link_create: 'link created', link_revoke: 'link revoked',
-    root_add: 'folder shared', root_remove: 'folder removed', bandwidth: 'bandwidth changed', closing: 'closing time', file_hash: 'checksum', download_zip: 'downloaded folder (ZIP)',
-  }
+  const eventLabel = (ev) => (t('ev.' + ev) === 'ev.' + ev ? ev : t('ev.' + ev)) // an event the catalog does not know is shown as it is
 
   async function saveGlobal() {
     const ok = await guard(() => api('PUT', '/api/settings', { globalKbps: Number(globalInput) || 0 }))
     if (ok) {
-      say('Bandwidth limit updated.')
+      say(t('adm.bandwidthUpdated'))
       await refresh()
     }
   }
 
   async function testNotify() {
     const ok = await guard(() => api('POST', '/api/notify/test'))
-    if (ok) say('Test notification sent.')
+    if (ok) say(t('adm.notifySent'))
   }
 
   // ---- folders -------------------------------------------------------------------
@@ -177,13 +175,13 @@
     const r = await guard(() => api('POST', '/api/browse/mkdir', { path: browsePath, name }))
     if (r) {
       newFolder = ''
-      say(`Created the folder “${name}”. Open it and share it.`)
+      say(t('adm.folderCreated', { name }))
       await browse(browsePath)
     }
   }
 
   async function addRoot() {
-    const name = newName.trim() || (crumbs.at(-1) ?? 'shared')
+    const name = newName.trim() || (crumbs.at(-1) ?? t('adm.defaultShareName'))
     const ok = await guard(async () => {
       await api('POST', '/api/roots', { name, path: browsePath, readOnly })
       return true
@@ -220,7 +218,7 @@
     )
     if (created) {
       form = null
-      say('Link created. Copy it below.')
+      say(t('adm.linkCreated'))
       await refresh()
     }
   }
@@ -238,13 +236,13 @@
     }
     if (!r.changed.length) {
       edit = null
-      say('Nothing was changed.')
+      say(t('adm.nothingChanged'))
       return
     }
     const done = await guard(() => api('PATCH', '/api/links/' + edit.id, r.body))
     if (done) {
       edit = null
-      say(`Link updated (${r.changed.join(', ')}).` + (r.signsOut ? ' People who were already inside have to open it again' + (r.body.password ? ' and enter the password.' : '.') : ''))
+      say(t('adm.updated', { changed: r.changed.map((c) => t('edit.changed.' + c)).join(', ') }) + (r.signsOut ? ' ' + t(r.body.password ? 'adm.updatedReopenPw' : 'adm.updatedReopen') : ''))
       await refresh()
     }
   }
@@ -261,12 +259,12 @@
   const fullUrl = (l) => (publicUrl || guessed()) + l.path
   async function copy(l) {
     const url = fullUrl(l)
-    const hint = publicUrl ? '' : ' It uses a local address: set the public address above so customers can open it.'
+    const hint = publicUrl ? '' : t('adm.linkCopiedLocal')
     try {
       await navigator.clipboard.writeText(url)
       copiedId = l.id
       setTimeout(() => (copiedId === l.id ? (copiedId = 0) : 0), 2500)
-      say('Link copied to the clipboard.' + hint)
+      say(t('adm.linkCopied') + hint)
     } catch {
       say(url + hint)
     }
@@ -276,10 +274,12 @@
     if (r) {
       publicUrl = r.url
       publicInput = r.url
-      say(r.url ? 'Public address saved.' : 'Public address cleared.')
+      say(r.url ? t('adm.publicSaved') : t('adm.publicCleared'))
     }
   }
-  const expiry = (l) => fmtDateTime(l.expiresAt) || 'never'
+  const expiry = (l) => fmtDateTime(l.expiresAt) || t('common.never')
+  const labelOf = (l) => l.label || t('common.thisShare')
+  const stateLabel = (st) => (t('adm.state.' + st) === 'adm.state.' + st ? st : t('adm.state.' + st))
 
   function logout() {
     setToken('')
@@ -296,29 +296,30 @@
     <img src="/logo.svg" alt="" />
     <h1 class="grow">dropbridge admin</h1>
     {#if authed}
-      <nav class="tabs" aria-label="Sections">
-        <button class="quiet" aria-current={view === 'shares' ? 'page' : undefined} onclick={() => show('shares')}>Shares</button>
-        <button class="quiet" aria-current={view === 'network' ? 'page' : undefined} onclick={() => show('network')}>Network shares</button>
-        <button class="quiet" aria-current={view === 'about' ? 'page' : undefined} onclick={() => show('about')}>About</button>
+      <nav class="tabs" aria-label={t('adm.sections')}>
+        <button class="quiet" aria-current={view === 'shares' ? 'page' : undefined} onclick={() => show('shares')}>{t('adm.tab.shares')}</button>
+        <button class="quiet" aria-current={view === 'network' ? 'page' : undefined} onclick={() => show('network')}>{t('adm.tab.network')}</button>
+        <button class="quiet" aria-current={view === 'about' ? 'page' : undefined} onclick={() => show('about')}>{t('adm.tab.about')}</button>
       </nav>
     {/if}
+    <Lang />
     <Theme />
-    {#if authed}<button onclick={logout}>Sign out</button>{/if}
+    {#if authed}<button onclick={logout}>{t('adm.signOut')}</button>{/if}
   </header>
 
   {#if error || notice}
     <div class="toasts">
-      {#if error}<p class="toast err" role="alert"><span class="grow">{error}</span><button class="quiet icon" onclick={() => (error = '')}>Dismiss</button></p>{/if}
-      {#if notice}<p class="toast" role="status"><span class="grow">{notice}</span>{#if noticeAction}<button class="primary icon" onclick={() => { const a = noticeAction; notice = ''; a.run() }}>{noticeAction.label}</button>{/if}<button class="quiet icon" onclick={() => (notice = '')}>Dismiss</button></p>{/if}
+      {#if error}<p class="toast err" role="alert"><span class="grow">{error}</span><button class="quiet icon" onclick={() => (error = '')}>{t('common.dismiss')}</button></p>{/if}
+      {#if notice}<p class="toast" role="status"><span class="grow">{notice}</span>{#if noticeAction}<button class="primary icon" onclick={() => { const a = noticeAction; notice = ''; a.run() }}>{noticeAction.label}</button>{/if}<button class="quiet icon" onclick={() => (notice = '')}>{t('common.dismiss')}</button></p>{/if}
     </div>
   {/if}
 
   {#if !authed}
     <form class="card" onsubmit={(e) => { e.preventDefault(); login() }}>
-      <p>Enter the admin token printed when the server first started.</p>
+      <p>{t('adm.signInHelp')}</p>
       <div class="row">
-        <input class="grow" type="password" placeholder="Admin token" bind:value={tokenInput} autocomplete="off" />
-        <button class="primary" disabled={!tokenInput.trim()}>Sign in</button>
+        <input class="grow" type="password" placeholder={t('adm.token')} aria-label={t('adm.token')} bind:value={tokenInput} autocomplete="off" />
+        <button class="primary" disabled={!tokenInput.trim()}>{t('adm.signIn')}</button>
       </div>
     </form>
   {:else if view === 'about'}
@@ -329,24 +330,24 @@
     {#if fsShare}
       <FileManager share={fsShare} bind:path={route.path} onpath={(p) => history.replaceState(null, '', fileHash(route.root, p))} onback={() => show('shares')} {say} fail={(m) => (error = m)} />
     {:else}
-      <p class="muted">Loading…</p>
+      <p class="muted">{t('common.loading')}</p>
     {/if}
   {:else}
     {#if !setup.complete && !hideSetup}
       <section class="card setup" aria-labelledby="setup-h">
         <div class="row">
-          <h2 id="setup-h" class="grow">Get started</h2>
-          <button class="quiet icon" onclick={() => { hideSetup = true; localStorage.setItem('dropbridge.hideSetup', '1') }}>Hide</button>
+          <h2 id="setup-h" class="grow">{t('chk.title')}</h2>
+          <button class="quiet icon" onclick={() => { hideSetup = true; localStorage.setItem('dropbridge.hideSetup', '1') }}>{t('common.hide')}</button>
         </div>
         <ol>
           {#each setup.steps as st (st.id)}
             <li class:done={st.done}>
               <span class="mark" aria-hidden="true">{st.done ? '✓' : ''}</span>
-              <span class="grow">{st.label}{#if st.done}<span class="sr-only"> (done)</span>{/if}</span>
+              <span class="grow">{st.label}{#if st.done}<span class="sr-only">{t('chk.done')}</span>{/if}</span>
               {#if st.id === setup.next}
-                {#if st.id === 'folder'}<button class="primary icon" onclick={openPicker} disabled={picking}>Add folder…</button>
-                {:else if st.id === 'link'}<button class="primary icon" onclick={() => newLinkForm(roots[0])}>New link…</button>
-                {:else}<button class="primary icon" onclick={() => document.getElementById('public-url')?.focus()}>Go to the field</button>{/if}
+                {#if st.id === 'folder'}<button class="primary icon" onclick={openPicker} disabled={picking}>{t('chk.addFolder')}</button>
+                {:else if st.id === 'link'}<button class="primary icon" onclick={() => newLinkForm(roots[0])}>{t('chk.newLink')}</button>
+                {:else}<button class="primary icon" onclick={() => document.getElementById('public-url')?.focus()}>{t('chk.goField')}</button>{/if}
               {/if}
             </li>
           {/each}
@@ -354,244 +355,242 @@
       </section>
     {/if}
 
-    <h2>Share links</h2>
+    <h2>{t('adm.links')}</h2>
     <div class="card">
       <form class="field" onsubmit={(e) => { e.preventDefault(); savePublicUrl() }}>
-        <label for="public-url">Public address</label>
+        <label for="public-url">{t('adm.publicAddress')}</label>
         <div class="row inline">
           <input id="public-url" type="text" class="grow" placeholder="https://files.example.org" bind:value={publicInput} autocomplete="off" spellcheck="false" />
-          <button disabled={publicInput.trim() === publicUrl}>Save</button>
+          <button disabled={publicInput.trim() === publicUrl}>{t('common.save')}</button>
         </div>
-        <p class="muted">{publicUrl ? 'Copied links start with this address.' : 'Where customers reach this server (for example your tunnel’s address). Copied links start with it.'}</p>
+        <p class="muted">{publicUrl ? t('adm.publicHelpSet') : t('adm.publicHelpUnset')}</p>
       </form>
       {#each links as l (l.id)}
         <div class="row wrap list">
           <div class="info">
-            <strong>{l.label || '(no label)'}</strong>
-            <span class="pill" title="What the customer can do with this link">{modeLabel(l.mode)}</span>
-            <span class="pill">{l.state}</span>
-            {#if l.hasPassword}<span class="pill">password</span>{/if}
-            <div class="muted">{l.rootName}{l.subpath ? ' / ' + l.subpath : ''} · expires {expiry(l)}
+            <strong>{l.label || t('adm.noLabel')}</strong>
+            <span class="pill" title={t('adm.modeTitle')}>{modeLabel(l.mode)}</span>
+            <span class="pill">{stateLabel(l.state)}</span>
+            {#if l.hasPassword}<span class="pill">{t('adm.passwordPill')}</span>{/if}
+            <div class="muted">{l.rootName}{l.subpath ? ' / ' + l.subpath : ''} · {t('adm.expires', { when: expiry(l) })}
               {#if l.rateKbps} · {fmtBytes(l.rateKbps * 1024)}/s{/if}
-              {#if l.maxBytes} · quota {fmtBytes(l.usedBytes)}/{fmtBytes(l.maxBytes)}{/if}</div>
+              {#if l.maxBytes} · {t('adm.quotaShort', { used: fmtBytes(l.usedBytes), max: fmtBytes(l.maxBytes) })}{/if}</div>
           </div>
           {#if l.state === 'active' || l.state === 'expired'}
             <div class="actions">
-            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={`Copy link for ${l.label || 'this share'}`}>{copiedId === l.id ? 'Copied ✓' : 'Copy link'}</button>{/if}
-            <button onclick={() => openEdit(l)} aria-label={`Edit ${l.label || 'this share'}`}>Edit</button>
+            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={t('adm.copyAria', { label: labelOf(l) })}>{copiedId === l.id ? t('common.copied') : t('adm.copyLink')}</button>{/if}
+            <button onclick={() => openEdit(l)} aria-label={t('adm.editAria', { label: labelOf(l) })}>{t('adm.edit')}</button>
             {#if confirming === 'link:' + l.id}
-              <button class="danger" onclick={() => revoke(l)}>Yes, revoke</button>
-              <button onclick={() => (confirming = '')}>No</button>
+              <button class="danger" onclick={() => revoke(l)}>{t('adm.revokeYes')}</button>
+              <button onclick={() => (confirming = '')}>{t('common.no')}</button>
             {:else}
-              <button class="danger" onclick={() => (confirming = 'link:' + l.id)} aria-label={`Revoke ${l.label || 'this share'}`}>Revoke</button>
+              <button class="danger" onclick={() => (confirming = 'link:' + l.id)} aria-label={t('adm.revokeAria', { label: labelOf(l) })}>{t('adm.revoke')}</button>
             {/if}
             </div>
           {/if}
         </div>
         {#if edit?.id === l.id}
-        <form class="edit" aria-label="Edit link" onsubmit={(e) => { e.preventDefault(); saveEdit() }}>
-          <div class="row"><label class="grow">Label <input type="text" bind:value={edit.label} maxlength="100" />
-              <span class="muted">Shown to the customer as the name of the share.</span></label></div>
+        <form class="edit" aria-label={t('adm.editForm')} onsubmit={(e) => { e.preventDefault(); saveEdit() }}>
+          <div class="row"><label class="grow">{t('adm.label')} <input type="text" bind:value={edit.label} maxlength="100" />
+              <span class="muted">{t('adm.labelHelp')}</span></label></div>
           <div class="row">
-            <label>Mode
+            <label>{t('adm.mode')}
               <select bind:value={edit.mode}>
-                <option value="download">Download only</option>
-                <option value="upload" disabled={edit.readOnly}>Upload only (drop box)</option>
-                <option value="both" disabled={edit.readOnly}>Upload and download</option>
+                <option value="download">{t('adm.modeDownload')}</option>
+                <option value="upload" disabled={edit.readOnly}>{t('adm.modeUploadBox')}</option>
+                <option value="both" disabled={edit.readOnly}>{t('adm.modeBoth')}</option>
               </select>
             </label>
-            <span class="muted grow">Applies at once, also to people who are already inside.</span>
+            <span class="muted grow">{t('adm.modeNow')}</span>
           </div>
           <div class="row">
-            <label>Password
+            <label>{t('adm.password')}
               <select bind:value={edit.pwAction}>
-                <option value="keep">{l.hasPassword ? 'Keep the current password' : 'None (anyone with the link)'}</option>
-                <option value="set">{l.hasPassword ? 'Change it…' : 'Require a password…'}</option>
-                {#if l.hasPassword}<option value="clear">Remove the password</option>{/if}
+                <option value="keep">{l.hasPassword ? t('adm.pwKeep') : t('adm.pwNone')}</option>
+                <option value="set">{l.hasPassword ? t('adm.pwChange') : t('adm.pwRequire')}</option>
+                {#if l.hasPassword}<option value="clear">{t('adm.pwRemove')}</option>{/if}
               </select>
             </label>
             {#if edit.pwAction === 'set'}
-              <label class="grow">New password <input type="password" bind:value={edit.password} autocomplete="new-password" /></label>
+              <label class="grow">{t('adm.pwNew')} <input type="password" bind:value={edit.password} autocomplete="new-password" /></label>
             {/if}
           </div>
           {#if edit.pwAction !== 'keep'}
-            <p class="muted">People who are already inside are signed out and have to open the link again{edit.pwAction === 'set' ? ' and enter the password' : ''}.</p>
+            <p class="muted">{t(edit.pwAction === 'set' ? 'adm.signOutNotePw' : 'adm.signOutNote')}</p>
           {/if}
           <div class="row">
-            <label>Expires
+            <label>{t('adm.expiresLabel')}
               <select bind:value={edit.expiry}>
-                <option value="keep">Keep ({expiry(l)})</option>
-                <option value="hours">In a number of hours from now…</option>
-                <option value="never">Never</option>
+                <option value="keep">{t('adm.expKeep', { when: expiry(l) })}</option>
+                <option value="hours">{t('adm.expHours')}</option>
+                <option value="never">{t('adm.expNever')}</option>
               </select>
             </label>
-            {#if edit.expiry === 'hours'}<label>Hours <input type="text" size="5" bind:value={edit.hours} /></label>{/if}
+            {#if edit.expiry === 'hours'}<label>{t('adm.hours')} <input type="text" size="5" bind:value={edit.hours} /></label>{/if}
           </div>
           <div class="row">
-            <label>Upload quota (MiB, 0 = none) <input type="text" size="6" bind:value={edit.maxMiB} /></label>
-            <label>Speed limit (KiB/s, 0 = none) <input type="text" size="6" bind:value={edit.rateKbps} /></label>
+            <label>{t('adm.quota')} <input type="text" size="6" bind:value={edit.maxMiB} /></label>
+            <label>{t('adm.speed')} <input type="text" size="6" bind:value={edit.rateKbps} /></label>
           </div>
-          <div class="row"><button class="primary">Save changes</button><button type="button" onclick={() => (edit = null)}>Cancel</button></div>
+          <div class="row"><button class="primary">{t('adm.saveChanges')}</button><button type="button" onclick={() => (edit = null)}>{t('common.cancel')}</button></div>
         </form>
         {/if}
       {:else}
-        <p class="muted">No links yet. Share a folder below, then create a link for it.</p>
+        <p class="muted">{t('adm.noLinks')}</p>
       {/each}
     </div>
 
-    <h2>Shared folders</h2>
+    <h2>{t('adm.folders')}</h2>
     {#if disk?.roots.some((d) => d.low)}
       <div class="card warn" role="alert">
-        <strong>Low disk space.</strong> Customers' uploads are being refused on {disk.roots.filter((d) => d.low).map((d) => d.name).join(', ')}
-        (less than {fmtBytes(disk.minFreeBytes)} free). Free some room or change the margin with <code>--min-free-mb</code>.
-        Files you deleted stay in each share's trash until they expire and still use space.
+        <strong>{t('adm.lowDiskTitle')}</strong> {t('adm.lowDisk', { names: disk.roots.filter((d) => d.low).map((d) => d.name).join(', '), min: fmtBytes(disk.minFreeBytes) })}
       </div>
     {/if}
     <div class="card">
       {#each roots as r (r.id)}
         <div class="row wrap list">
           <div class="info">
-            <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">read-only</span>{/if}{#if networkOf(r)}<span class="pill" title={`On the network: ${networkOf(r).source}`}>{networkOf(r).kind === 'nfs' ? 'NFS' : networkOf(r).kind === 'smb' ? 'SMB' : 'Network'}</span>{/if}
-            <div class="muted">{r.path}{#if diskOf(r)} · {fmtBytes(diskOf(r).freeBytes)} free of {fmtBytes(diskOf(r).totalBytes)}{/if}</div>
+            <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">{t('common.readOnly')}</span>{/if}{#if networkOf(r)}<span class="pill" title={t('adm.onNetwork', { source: networkOf(r).source })}>{networkOf(r).kind === 'nfs' ? 'NFS' : networkOf(r).kind === 'smb' ? 'SMB' : t('common.network')}</span>{/if}
+            <div class="muted">{r.path}{#if diskOf(r)}{' · ' + t('adm.freeOf', { free: fmtBytes(diskOf(r).freeBytes), total: fmtBytes(diskOf(r).totalBytes) })}{/if}</div>
           </div>
           <div class="actions">
-          <button onclick={() => openFiles(r)} aria-label={`Browse files in ${r.name}`}>Browse files</button>
-          <button onclick={() => newLinkForm(r)}>New link…</button>
+          <button onclick={() => openFiles(r)} aria-label={t('adm.browseAria', { name: r.name })}>{t('adm.browseFiles')}</button>
+          <button onclick={() => newLinkForm(r)}>{t('adm.newLink')}</button>
           {#if confirming === 'root:' + r.id}
             <button class="danger" onclick={() => removeRoot(r)}>
-              Yes, stop sharing{links.some((l) => l.rootId === r.id) ? ` (and delete its ${links.filter((l) => l.rootId === r.id).length} link(s))` : ''}
+              {links.some((l) => l.rootId === r.id) ? t('adm.stopYesLinks', { n: links.filter((l) => l.rootId === r.id).length }) : t('adm.stopYes')}
             </button>
-            <button onclick={() => (confirming = '')}>No</button>
+            <button onclick={() => (confirming = '')}>{t('common.no')}</button>
           {:else}
-            <button class="danger" onclick={() => (confirming = 'root:' + r.id)} aria-label={`Stop sharing ${r.name}`}>Remove</button>
+            <button class="danger" onclick={() => (confirming = 'root:' + r.id)} aria-label={t('adm.removeAria', { name: r.name })}>{t('adm.remove')}</button>
           {/if}
           </div>
         </div>
       {:else}
-        <p class="muted">Nothing is shared yet.</p>
+        <p class="muted">{t('adm.nothingShared')}</p>
       {/each}
-      <p><button class="primary" onclick={openPicker} disabled={picking}>Add folder…</button></p>
+      <p><button class="primary" onclick={openPicker} disabled={picking}>{t('adm.addFolder')}</button></p>
     </div>
 
     {#if form}
-      <h2>New link for “{form.rootName}”</h2>
+      <h2>{t('adm.newLinkFor', { name: form.rootName })}</h2>
       <form class="card" onsubmit={(e) => { e.preventDefault(); createLink() }}>
-        <div class="row"><label class="grow">Label <input type="text" bind:value={form.label} maxlength="100" placeholder="e.g. ACME – logs" />
-            <span class="muted">Shown to the customer as the name of the share, with the project name and the expiry.</span></label></div>
+        <div class="row"><label class="grow">{t('adm.label')} <input type="text" bind:value={form.label} maxlength="100" placeholder={t('adm.labelPlaceholder')} />
+            <span class="muted">{t('adm.labelHelpNew')}</span></label></div>
         <div class="row">
-          <label>Mode
+          <label>{t('adm.mode')}
             <select bind:value={form.mode}>
-              <option value="download">Download only</option>
-              <option value="upload" disabled={form.readOnly}>Upload only (drop box)</option>
-              <option value="both" disabled={form.readOnly}>Upload and download</option>
+              <option value="download">{t('adm.modeDownload')}</option>
+              <option value="upload" disabled={form.readOnly}>{t('adm.modeUploadBox')}</option>
+              <option value="both" disabled={form.readOnly}>{t('adm.modeBoth')}</option>
             </select>
           </label>
-          <label class="grow">Sub-folder (optional) <input type="text" bind:value={form.subpath} placeholder="e.g. incoming" /></label>
+          <label class="grow">{t('adm.subfolder')} <input type="text" bind:value={form.subpath} placeholder={t('adm.subfolderPlaceholder')} /></label>
         </div>
         <div class="row">
-          <label>Password <input type="password" bind:value={form.password} autocomplete="new-password" placeholder="optional" /></label>
-          <label>Expires after (hours, 0 = never) <input type="text" size="5" bind:value={form.expiresHours} /></label>
+          <label>{t('adm.password')} <input type="password" bind:value={form.password} autocomplete="new-password" placeholder={t('adm.optional')} /></label>
+          <label>{t('adm.expiresAfter')} <input type="text" size="5" bind:value={form.expiresHours} /></label>
         </div>
         <div class="row">
-          <label>Upload quota (MiB, 0 = none) <input type="text" size="6" bind:value={form.maxMiB} /></label>
-          <label>Speed limit (KiB/s, 0 = none) <input type="text" size="6" bind:value={form.rateKbps} /></label>
+          <label>{t('adm.quota')} <input type="text" size="6" bind:value={form.maxMiB} /></label>
+          <label>{t('adm.speed')} <input type="text" size="6" bind:value={form.rateKbps} /></label>
         </div>
-        <div class="row"><button class="primary">Create link</button><button type="button" onclick={() => (form = null)}>Cancel</button></div>
+        <div class="row"><button class="primary">{t('adm.createLink')}</button><button type="button" onclick={() => (form = null)}>{t('common.cancel')}</button></div>
       </form>
     {/if}
 
     {#if picking}
-      <h2>Choose a folder</h2>
+      <h2>{t('adm.chooseFolder')}</h2>
       <div class="card">
         <div class="crumbs">
-          <button onclick={() => browse('')}>/ (root)</button>
+          <button onclick={() => browse('')}>{t('adm.rootDir')}</button>
           {#each crumbs as c, i}<span>/</span><button onclick={() => browse(crumbPath(i))}>{c}</button>{/each}
         </div>
         {#each entries as e (e.path)}
           <div class="row"><FileIcon kind="folder" /><button class="grow dir" onclick={() => browse(e.path)}>{e.name}</button></div>
         {:else}
-          <p class="muted">No sub-folders here.</p>
+          <p class="muted">{t('adm.noSubfolders')}</p>
         {/each}
         <form class="row wrap" onsubmit={(ev) => { ev.preventDefault(); makeFolder() }}>
-          <input class="name-input" type="text" aria-label="Name of a new folder to make here" placeholder="New folder name" bind:value={newFolder} maxlength="255" />
-          <button disabled={!newFolder.trim()}>Make this folder</button>
+          <input class="name-input" type="text" aria-label={t('adm.newFolderAria')} placeholder={t('adm.newFolderPlaceholder')} bind:value={newFolder} maxlength="255" />
+          <button disabled={!newFolder.trim()}>{t('adm.makeFolder')}</button>
         </form>
         <div class="row wrap">
-          <input class="name-input" type="text" aria-label="Name for this share" placeholder={crumbs.at(-1) ?? 'Name'} bind:value={newName} maxlength="64" />
-          <label class="muted"><input type="checkbox" bind:checked={readOnly} /> read-only</label>
-          <button class="primary" onclick={addRoot}>Share this folder</button>
-          <button onclick={() => (picking = false)}>Cancel</button>
+          <input class="name-input" type="text" aria-label={t('adm.shareNameAria')} placeholder={crumbs.at(-1) ?? t('adm.shareNameFallback')} bind:value={newName} maxlength="64" />
+          <label class="muted"><input type="checkbox" bind:checked={readOnly} /> {t('common.readOnly')}</label>
+          <button class="primary" onclick={addRoot}>{t('adm.shareThis')}</button>
+          <button onclick={() => (picking = false)}>{t('common.cancel')}</button>
         </div>
       </div>
     {/if}
 
-    <h2>Availability</h2>
+    <h2>{t('adm.availability')}</h2>
     <div class="card">
       {#if closing}
         <p>
-          <strong>{closing.closed ? 'Closed' : 'Open'}</strong> ·
+          <strong>{closing.closed ? t('adm.closed') : t('adm.open')}</strong> ·
           {countdown(closing, tick)}{#if !noDeadline(closing)} <span class="muted">({fmtDateTime(closing.closesAt)})</span>{/if}
         </p>
         <div class="row wrap">
-          <button onclick={() => setClosing('extend', 60)}>+1 hour</button>
-          <button onclick={() => setClosing('extend', 24 * 60)}>+1 day</button>
-          <button onclick={() => setClosing('set', 60)}>Close in 1 hour</button>
-          <button onclick={() => setClosing('never')}>{closing.closed ? 'Reopen (no deadline)' : 'Never close'}</button>
+          <button onclick={() => setClosing('extend', 60)}>{t('adm.plusHour')}</button>
+          <button onclick={() => setClosing('extend', 24 * 60)}>{t('adm.plusDay')}</button>
+          <button onclick={() => setClosing('set', 60)}>{t('adm.closeInHour')}</button>
+          <button onclick={() => setClosing('never')}>{closing.closed ? t('adm.reopen') : t('adm.neverClose')}</button>
           {#if !closing.closed}
             {#if confirming === 'close'}
-              <button class="danger" onclick={() => { confirming = ''; setClosing('close') }}>Yes, close now</button>
-              <button onclick={() => (confirming = '')}>No</button>
+              <button class="danger" onclick={() => { confirming = ''; setClosing('close') }}>{t('adm.closeYes')}</button>
+              <button onclick={() => (confirming = '')}>{t('common.no')}</button>
             {:else}
-              <button class="danger" onclick={() => (confirming = 'close')}>Close now</button>
+              <button class="danger" onclick={() => (confirming = 'close')}>{t('adm.closeNow')}</button>
             {/if}
           {/if}
         </div>
-        <p class="muted">While closed, customers see a "closed" message; nothing is deleted and links work again once you reopen.</p>
+        <p class="muted">{t('adm.closedHelp')}</p>
       {:else}
-        <p class="muted">Closing time is not available on this server.</p>
+        <p class="muted">{t('adm.noClosing')}</p>
       {/if}
     </div>
 
-    <h2>Activity</h2>
+    <h2>{t('adm.activity')}</h2>
     <div class="card">
-      <p><button onclick={toggleAudit}>{showAudit ? 'Hide activity log' : 'Show activity log'}</button></p>
+      <p><button onclick={toggleAudit}>{showAudit ? t('adm.hideLog') : t('adm.showLog')}</button></p>
       {#if showAudit}
         {#each audit as a (a.id)}
           <div class="row wrap list">
             <span class="muted when">{fmtDateTime(a.time, { seconds: true })}</span>
-            <span class="info"><strong>{EVENT_LABEL[a.event] || a.event}</strong>
+            <span class="info"><strong>{eventLabel(a.event)}</strong>
               {#if a.detail} · {a.detail}{/if}
               {#if a.bytes} · {fmtBytes(a.bytes)}{/if}
-              {#if a.linkId} <span class="pill">link {a.linkId}</span>{/if}</span>
+              {#if a.linkId} <span class="pill">{t('adm.linkPill', { id: a.linkId })}</span>{/if}</span>
             <span class="muted">{a.ip}</span>
           </div>
         {:else}
-          <p class="muted">Nothing recorded yet.</p>
+          <p class="muted">{t('adm.noActivity')}</p>
         {/each}
-        {#if auditMore}<p><button onclick={() => loadAudit(true)}>Load older</button></p>{/if}
+        {#if auditMore}<p><button onclick={() => loadAudit(true)}>{t('adm.loadOlder')}</button></p>{/if}
       {/if}
     </div>
 
-    <h2>Bandwidth</h2>
+    <h2>{t('adm.bandwidth')}</h2>
     <div class="card">
       <div class="row wrap">
-        <label class="grow">Server-wide limit for all customers (KiB/s, 0 = unlimited)
+        <label class="grow">{t('adm.globalLimit')}
           <input type="text" size="8" bind:value={globalInput} />
         </label>
-        <button onclick={saveGlobal}>Apply</button>
+        <button onclick={saveGlobal}>{t('adm.apply')}</button>
       </div>
-      <p class="muted">Applies immediately to running transfers. Currently {globalKbps ? fmtBytes(globalKbps * 1024) + '/s' : 'unlimited'}.</p>
+      <p class="muted">{t('adm.bandwidthHelp', { x: globalKbps ? fmtBytes(globalKbps * 1024) + '/s' : t('common.unlimited') })}</p>
     </div>
 
-    <h2>Notifications</h2>
+    <h2>{t('adm.notifications')}</h2>
     <div class="card">
       {#if notifyInfo?.enabled}
         <div class="row wrap">
-          <p class="grow">On, sending to a <strong>{notifyInfo.format}</strong> webhook: uploads (one message per batch), a link opened for the first time, a full quota, low disk space.</p>
-          <button onclick={testNotify}>Send a test</button>
+          <p class="grow">{t('adm.notifyOn', { format: notifyInfo.format })}</p>
+          <button onclick={testNotify}>{t('adm.notifyTest')}</button>
         </div>
       {:else}
-        <p class="muted">Off. Set <code>DROPBRIDGE_NOTIFY_URL</code> to a Slack, Discord, ntfy or JSON webhook and restart. The address is a secret, so it is set there and never shown on this page.</p>
+        <p class="muted">{t('adm.notifyOff')}</p>
       {/if}
     </div>
   {/if}

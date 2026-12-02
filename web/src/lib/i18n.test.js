@@ -35,7 +35,7 @@ describe('the catalogs', () => {
   it('do not simply copy English where the words differ', () => {
     const same = Object.keys(en).filter((k) => !plural(en[k]) && en[k] === ptBR[k] && /[a-z]{4,}/i.test(en[k]))
     // names that are the same in both languages are fine; anything else is a forgotten translation
-    const allowed = new Set(['pub.sha', 'pub.zip', 'tr.amount', 'fmt.eta.s', 'fmt.eta.dh', 'fmt.rel.min', 'fmt.rel.h', 'pub.quota'])
+    const allowed = new Set(['pub.sha', 'pub.zip', 'tr.amount', 'fmt.eta.s', 'fmt.eta.dh', 'fmt.rel.min', 'fmt.rel.h', 'adm.linkPill', 'ev.file_hash', 'about.commit', 'net.tab.compose', 'net.tab.kubernetes', 'fm.linkFallback'])
     expect(same.filter((k) => !allowed.has(k))).toEqual([])
   })
 })
@@ -61,12 +61,12 @@ describe('switching language', () => {
 describe('templates', () => {
   const dirs = ['src/public', 'src/admin', 'src/lib']
   const files = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.svelte')).map((f) => join(d, f)))
-  const SCANNED = new Set(process.env.I18N_SCAN_ALL ? files : files.filter((f) => !f.startsWith('src/admin')))
+  const SCANNED = new Set(files)
   it('write no visible English into aria-label, title, placeholder or alt', () => {
     const bad = []
     for (const f of SCANNED) {
       const src = readFileSync(f, 'utf8')
-      for (const m of src.matchAll(/\b(aria-label|title|placeholder|alt)="([^"{}]*[A-Za-z]{2,}[^"{}]*)"/g)) bad.push(`${f}: ${m[1]}="${m[2]}"`)
+      for (const m of src.matchAll(/\b(aria-label|title|placeholder|alt)="([^"{}]*[A-Za-z]{2,}[^"{}]*)"/g)) if (!/^https?:\/\//.test(m[2])) bad.push(`${f}: ${m[1]}="${m[2]}"`) // an address is the same in every language
     }
     expect(bad).toEqual([])
   })

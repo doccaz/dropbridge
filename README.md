@@ -168,6 +168,14 @@ time, when a link's upload quota is used up and when the disk is too full to acc
 - "First opened" is remembered in the database, so it is announced once, also across restarts. "Quota full" and "disk low"
   are announced once each time the condition starts, not once per refused upload.
 
+## Languages
+
+The customer page and the admin are available in English and Brazilian Portuguese. The language is taken from the browser's
+language list (any Portuguese becomes pt-BR), can be changed with the selector in the page header, and is remembered in that
+browser. Numbers, dates and plurals follow the language. To add a language, copy `web/src/lib/i18n/en.js`, translate the
+values (keep the keys and the `{placeholders}`), and register it in `web/src/lib/i18n-core.js`; `npm test` fails if a key or
+placeholder is missing, or if English is typed straight into a label.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

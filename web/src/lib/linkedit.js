@@ -1,3 +1,5 @@
+import { t } from './i18n.svelte.js'
+
 // The edit-link form: what it starts from, and the smallest request that makes the changes asked for.
 const MiB = 1024 * 1024
 const noExpiry = (l) => !l.expiresAt || String(l.expiresAt).startsWith('0001')
@@ -23,13 +25,13 @@ export function editBody(link, s) {
   const body = {}
   const changed = []
   const label = s.label.trim()
-  if (label.length > 100) return { error: 'The name can be at most 100 characters.' }
+  if (label.length > 100) return { error: t('edit.err.name') }
   if (label !== link.label) (body.label = label), changed.push('name')
   if (s.mode !== link.mode) (body.mode = s.mode), changed.push('mode')
   let signsOut = false
   if (s.pwAction === 'set') {
-    if (!s.password) return { error: 'Enter the new password, or choose another password option.' }
-    if (s.password.length > 200) return { error: 'The password can be at most 200 characters.' }
+    if (!s.password) return { error: t('edit.err.pwEmpty') }
+    if (s.password.length > 200) return { error: t('edit.err.pwLong') }
     body.password = s.password
     changed.push('password')
     signsOut = true
@@ -40,14 +42,14 @@ export function editBody(link, s) {
   }
   if (s.expiry === 'never' && !noExpiry(link)) (body.expiresHours = 0), changed.push('expiry')
   else if (s.expiry === 'hours') {
-    if (!whole(s.hours, 1, 24 * 365)) return { error: 'Enter the number of hours from now, between 1 and 8760.' }
+    if (!whole(s.hours, 1, 24 * 365)) return { error: t('edit.err.hours') }
     body.expiresHours = Number(s.hours)
     changed.push('expiry')
   }
   const quota = Math.round((link.maxBytes || 0) / MiB)
-  if (!whole(s.maxMiB, 0, 1 << 24)) return { error: 'The upload quota must be a whole number of MiB (0 for none).' }
+  if (!whole(s.maxMiB, 0, 1 << 24)) return { error: t('edit.err.quota') }
   if (Number(s.maxMiB) !== quota) (body.maxMiB = Number(s.maxMiB)), changed.push('quota')
-  if (!whole(s.rateKbps, 0, 1 << 30)) return { error: 'The speed limit must be a whole number of KiB/s (0 for none).' }
+  if (!whole(s.rateKbps, 0, 1 << 30)) return { error: t('edit.err.speed') }
   if (Number(s.rateKbps) !== (link.rateKbps || 0)) (body.rateKbps = Number(s.rateKbps)), changed.push('speed limit')
   return { body, changed, signsOut }
 }

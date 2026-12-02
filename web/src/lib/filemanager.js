@@ -1,5 +1,7 @@
 // Small pure helpers for the admin's file manager: its address in the URL hash, paths, and the trash countdown.
 
+import { t } from './i18n.svelte.js'
+
 const ROOT_ID = /^[1-9]\d*$/
 
 /** What the URL hash asks for: {view:'shares'} | {view:'about'} | {view:'network'} | {view:'files', root, path}. */
@@ -40,10 +42,10 @@ export const joinPath = (dir, name) => (dir ? dir + '/' + name : name)
 
 /** "6 days left" for the trash list. */
 export function keepLeft(deletedAt, keepDays, now = Date.now()) {
-  const t = Date.parse(deletedAt)
-  if (!Number.isFinite(t)) return ''
-  const left = t + keepDays * 86400_000 - now
-  if (left <= 0) return 'due for deletion'
+  const at = Date.parse(deletedAt)
+  if (!Number.isFinite(at)) return ''
+  const left = at + keepDays * 86400_000 - now
+  if (left <= 0) return t('fm.keep.due')
   const days = Math.floor(left / 86400_000)
-  return days < 1 ? 'less than a day left' : `${days} day${days === 1 ? '' : 's'} left`
+  return days < 1 ? t('fm.keep.lessDay') : t('fm.keep.days', { n: days })
 }

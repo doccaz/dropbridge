@@ -9,6 +9,8 @@ const KEY = 'dropbridge.lang'
 const state = $state({ lang: DEFAULT_LANG })
 
 export const t = (key, params) => translate(CATALOGS, state.lang, key, params)
+/** A translator for one fixed language (the bug-report block is always English, whatever the page shows). */
+export const tFor = (id) => (key, params) => translate(CATALOGS, id, key, params)
 export const lang = () => state.lang
 export const locale = () => localeFor(state.lang)
 export { LANGS }

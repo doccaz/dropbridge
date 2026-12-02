@@ -137,7 +137,7 @@ dialog.preview pre { margin: 0; padding: var(--s-4); width: 100%; align-self: st
 .toast { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-2) }
 .toast.err { border-color: var(--danger); color: var(--danger) }
 
-nav.tabs { display: flex; gap: var(--s-1) }
+nav.tabs { display: flex; flex-wrap: wrap; gap: var(--s-1) } /* longer languages: the tabs wrap instead of running off the screen */
 nav.tabs button[aria-current=page] { background: var(--accent-soft); font-weight: 600 }
 .aboutHead { display: flex; gap: var(--s-4); align-items: flex-start }
 .aboutHead img { flex: none; border-radius: var(--r) }
@@ -191,6 +191,7 @@ form.edit select { max-width: 100% }
 @media (max-width: 520px) {
   /* on a phone the tray is a bar along the bottom edge, not a floating panel */
   .tray { left: 0; right: 0; bottom: 0; width: auto; max-height: 45vh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0 }
+  .row.inline { flex-wrap: wrap }
   /* longer languages: the summary takes its own line instead of being cut to a few letters */
   .tray h3 { flex-wrap: wrap }
   .tray h3 > .grow { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere }

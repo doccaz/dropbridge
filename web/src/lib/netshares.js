@@ -2,6 +2,8 @@
 // the operating system or the container runtime does, with the secrets kept out of these files. Everything typed
 // into the form is validated first, so a value can never break out of the line or file it is placed in.
 
+import { t } from './i18n.svelte.js'
+
 const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/
 const HOST6 = /^\[[0-9A-Fa-f:.]{2,45}\]$/
 const NFS_PATH = /^\/[A-Za-z0-9._@+\-/]{0,254}$/
@@ -13,16 +15,16 @@ export const SMB_VERSIONS = ['3.1.1', '3.0', '2.1']
 /** {field: message} for every value that is not acceptable; {} when the form is fine. */
 export function validate(f) {
   const e = {}
-  if (f.kind !== 'nfs' && f.kind !== 'smb') e.kind = 'Choose NFS or SMB.'
-  if (!(HOST.test(f.server || '') || HOST6.test(f.server || ''))) e.server = 'Enter the server as a name or an IP address, for example nas.example.'
+  if (f.kind !== 'nfs' && f.kind !== 'smb') e.kind = t('val.kind')
+  if (!(HOST.test(f.server || '') || HOST6.test(f.server || ''))) e.server = t('val.server')
   if (f.kind === 'nfs') {
-    if (!NFS_PATH.test(f.remote || '') || (f.remote || '').split('/').includes('..')) e.remote = 'Enter the exported path, starting with /, with letters, digits and . _ - @ + only (no spaces).'
-    if (f.nfsVersion && !NFS_VERSIONS.includes(f.nfsVersion)) e.nfsVersion = 'Unknown NFS version.'
+    if (!NFS_PATH.test(f.remote || '') || (f.remote || '').split('/').includes('..')) e.remote = t('val.nfsPath')
+    if (f.nfsVersion && !NFS_VERSIONS.includes(f.nfsVersion)) e.nfsVersion = t('val.nfsVersion')
   } else if (f.kind === 'smb') {
-    if (!SMB_SHARE.test(f.remote || '') || f.remote === '.' || f.remote === '..') e.remote = 'Enter the share name only (no slashes), with letters, digits, spaces and . _ - $ only.'
-    if (f.smbVersion && !SMB_VERSIONS.includes(f.smbVersion)) e.smbVersion = 'Unknown SMB version.'
+    if (!SMB_SHARE.test(f.remote || '') || f.remote === '.' || f.remote === '..') e.remote = t('val.smbShare')
+    if (f.smbVersion && !SMB_VERSIONS.includes(f.smbVersion)) e.smbVersion = t('val.smbVersion')
   }
-  if (!NAME.test(f.name || '')) e.name = 'Enter a folder name: letters, digits, . _ - (up to 64, starting with a letter or digit).'
+  if (!NAME.test(f.name || '')) e.name = t('val.name')
   return e
 }
 
