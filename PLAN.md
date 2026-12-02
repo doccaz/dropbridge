@@ -212,3 +212,5 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 Findings, evidence and the proposed overhaul order are in `docs/ux-evaluation.md`; the harness is in `tools/ux/`.
 Three P1 items: upload progress that reads 100% long before the server has the data, file names reduced to one letter at phone
 widths, and the transfer tray hiding the last rows. Nothing fixed yet.
+
+The overhaul is planned phase by phase in `docs/overhaul-plan.md`. Phase 1 (behaviour and layout fixes) started 2026-12-01.

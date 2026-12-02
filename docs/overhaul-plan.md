@@ -1,0 +1,76 @@
+# Visual and UX overhaul — plan
+
+Source of truth for the work that follows `docs/ux-evaluation.md` (finding numbers like #3 refer to it).
+Goal: **elegant but simple**. Fewer, calmer things on the screen, one consistent set of controls, nothing that
+misleads, and it must work on a phone and in Edge, Chrome and Firefox. No new runtime dependencies, no UI framework
+beyond Svelte, no icon font; icons are small inline SVGs.
+
+## Principles
+
+1. **Honest first, pretty second.** A transfer indicator must never show more than the server has confirmed.
+2. **One control, one size.** A single minimum target (24 px AA floor, 40 px on touch), one focus ring, one set of states.
+3. **Tokens, not one-off CSS.** Colour, type, spacing, radius, motion and elevation come from CSS custom properties in one file.
+4. **Same words everywhere.** One wording per state, used by the server pages and the app alike.
+5. **Measure.** Every phase ends by re-running the state matrix (`tools/ux`) and comparing with the evaluation's numbers.
+6. **No behaviour change hidden in a restyle.** Behaviour fixes get their own tests and their own commits.
+
+## Phases
+
+### Phase 1 — Fixes that do not depend on a new look
+
+Small, test-first changes to behaviour and layout. Each one is committed on its own and re-measured.
+
+| Task | Finding | Done when |
+|---|---|---|
+| Upload progress counts only what the server confirmed; "sent, waiting for the server" shown separately; speed and ETA from confirmations | #1 (P1) | tests prove the bar never passes the confirmed bytes; a 100 KiB/s link no longer shows 100% for 18 of 22 s |
+| File rows and the page header stay readable at 320–360 px (name on its own line, actions below; header wraps) | #2 (P1) | no file name or heading reduced below about 12 characters or one word at 320 px in the matrix |
+| The transfer tray never hides the last rows (space reserved; compact on narrow screens) | #3 (P1) | measured hidden pixels of the last row = 0 at 360 px |
+| Closed links show the same card as every other state | #4 | `/s/<link>` while closed renders the card, same wording as the bare address |
+| Names in the file list have a `title`; the page title includes the link label | #12 | `truncatedNoTitle` empty in the file list |
+| Header hides Copy link and the badge when there is no session | #13 | nothing stale on the "session ended" card |
+
+### Phase 2 — Design tokens and base components
+
+- `tokens.css`: colour (including a dark scheme that follows the system), type scale, spacing, radius, elevation, motion
+  (honouring `prefers-reduced-motion`).
+- Base components as plain CSS classes: button (primary, secondary, quiet, danger), icon button, input, select, pill,
+  card, row, notice. One size scale; targets at least 24 px, 40 px on coarse pointers (#8). One 2 px focus ring (#15).
+- Replace the ad-hoc rules in `app.css`; remove the inline `style=` attributes.
+- Exit: contrast still 0 failures in both schemes; `smallTargets` empty on the customer page.
+
+### Phase 3 — Customer page
+
+- Header: product mark, link title, one quiet "Copy link"; mode as plain words.
+- File list: type icons (inline SVG), size and modified date, folders first, filter box and sort for long lists,
+  Preview moved into a quiet action so rows with many files stay calm (#11, #16).
+- Transfers: a bottom bar on narrow screens (expandable), progressbar semantics, a polite live region for completion,
+  failure and cancellation, "Uploading" / "Downloading" in words (#9).
+- Empty, error, closed, expired and ended states share one neutral card.
+- Exit: matrix at 1400/360/320 shows no overflow, no truncated name without a tooltip, bars with roles.
+
+### Phase 4 — Admin
+
+- Responsive layout for links, availability and bandwidth (#6).
+- Per-row accessible names and feedback next to the button that was pressed (#7).
+- First-run flow: folder, then link, then public address, as a short checklist that disappears once done (#10).
+- Say what the link label is (shown to the customer) and offer a customer-facing title (#5).
+- Readable expiry dates (#17). Admin-only file operations stay a separate roadmap item.
+- Exit: matrix shows no horizontal scroll at 320 px on the admin page.
+
+### Phase 5 — Shared identity
+
+- Favicon (SVG plus PNG sizes) on both listeners; per-page titles (#14).
+- About page in the admin: name, logo, version and commit via `-ldflags`, licence, links.
+- Name and logo shown subtly on the customer page.
+- Final re-run of the whole matrix; record before/after numbers in the evaluation document.
+
+## Decisions to make before Phase 3 (not blocking Phase 1)
+
+- Dark scheme: follow the system setting only, or also offer a switch? (Proposal: system only.)
+- Customer-facing title for a link: a new field, or just the label? (Proposal: new optional field, label as fallback.)
+- Whether Preview stays a visible button on every previewable row or moves into a row menu.
+
+## Out of scope
+
+RBAC, accounts, themes chosen by customers, a component library, internationalisation (text is English; strings are
+kept in one place per page so it can come later), and any change to the transfer protocol.
