@@ -529,4 +529,22 @@ export default {
   'adm.similarPw': 'O link original tem senha, e ela não pode ser copiada.',
   'adm.similarNoPw': 'Criar o novo link sem senha',
   'adm.similarPwRequired': 'Digite uma senha para o novo link ou confirme que ele não deve ter senha.',
+
+  // ---- links diretos ------------------------------------------------------------------------------------------------
+  'pub.direct': 'Link direto',
+  'pub.directAria': 'Link direto para {name}',
+  'dl.title': 'Link direto',
+  'dl.intro': 'Para um servidor ou um script. Qualquer pessoa com este link pode baixar este arquivo até {when}, sem entrar. Ele deixa de funcionar antes se o remetente cancelar o compartilhamento ou mudar a senha.',
+  'dl.lifetime': 'Válido por',
+  'dl.hours': { one: '{n} hora', other: '{n} horas' },
+  'dl.creating': 'Criando o link…',
+  'dl.link': 'Link',
+  'dl.copyLink': 'Copiar link',
+  'dl.copyCurl': 'Copiar comando curl',
+  'dl.copyAria2': 'Copiar comando aria2c',
+  'dl.copied': 'Copiado ✓',
+  'dl.resume': 'Se a transferência for interrompida, execute o mesmo comando de novo: ela continua de onde parou.',
+  'dl.manual': 'A área de transferência não está disponível aqui. Selecione o texto acima e copie-o.',
+  'dl.close': 'Fechar',
+  'ev.download_direct': 'baixou (link direto)',
 }

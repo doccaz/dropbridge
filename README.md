@@ -85,6 +85,7 @@ name that is not on its list.
 | `--public-addr` | `DROPBRIDGE_PUBLIC_ADDR` | `:8080` |
 | `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
 | `--min-free-mb` | `DROPBRIDGE_MIN_FREE_MB` | 1024 (refuse uploads that leave less free; 0 = off) |
+| `--direct-link-max` | `DROPBRIDGE_DIRECT_LINK_MAX` | `24h` (the longest a direct link may live; `0` turns them off) |
 | `--notify-url` | `DROPBRIDGE_NOTIFY_URL` | none (a webhook; a secret, so use the variable) |
 | `--notify-format` | `DROPBRIDGE_NOTIFY_FORMAT` | `auto` (`slack`, `discord`, `ntfy` or `json`) |
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
@@ -195,6 +196,31 @@ quota freed, when the customer tries to resume it.
 **Copy invitation** next to a link copies a ready-to-send text: the address on a line of its own, what the link allows, when
 it ends, the rules and your message. It never contains the password (which is stored only as a hash); it says the password
 comes separately. The text is in the language the admin page is shown in.
+
+## Direct links (for servers and scripts)
+
+A browser is not always where a file is needed: sometimes it has to land on a server you only reach over SSH. On a link
+that can download, each file has a **Direct link** button. It makes a signed address for that one file that works without a
+cookie or a sign-in, and offers ready-made commands:
+
+    curl -fL -C - -o 'report.pdf' 'https://files.example.org/d/...'
+    aria2c -c -x 8 -o 'report.pdf' 'https://files.example.org/d/...'
+
+Both resume if interrupted (run the same command again). The commands are quoted for a POSIX shell and the saved name is
+cleaned, so a file name chosen by someone else cannot run anything on the customer's machine.
+
+**What it is, and what it is not:**
+- It is a **credential**: anyone who has the address can download that one file until it ends (an hour, six or a day, never
+  more than `--direct-link-max` and never past the link's own expiry). It is not a way to browse the share.
+- It stops **at once** when the link is revoked or expires, when the link stops allowing downloads, when the share is closed,
+  when the password is changed to a different one, or when direct links are turned off (`--direct-link-max 0`). Taking a
+  password off again restores the state the address was made in, as it does for a session; to end direct links for good, revoke
+  the link.
+- It is signed with its own purpose (a session cookie can never be used as one), is **never logged** (the activity log shows
+  "downloaded (direct link)" with the file's path), is sent with `Cache-Control: private, no-store`, and obeys the link's speed
+  limit like any other download.
+- A password-protected link still makes direct links for someone who has signed in: they are the person you gave the password
+  to, and they chose to hand the address on. If that is not acceptable for a share, set `--direct-link-max 0`.
 
 ## Changing a share after it exists
 

@@ -223,3 +223,12 @@ label.grow textarea { display: block; margin-top: var(--s-1) }
 .card.message h3 { margin: 0 0 var(--s-2); font-size: var(--text-sm, .9rem) }
 .invite { margin: var(--s-2) 0 var(--s-3) }
 .invite textarea { font-family: ui-monospace, monospace; font-size: .85rem }
+
+/* the direct-link dialog, in the same family as the preview dialog but narrow */
+dialog.direct { width: min(34rem, calc(100vw - 1.5rem)); max-width: none; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0; background: var(--surface); color: var(--fg) }
+dialog.direct::backdrop { background: rgba(0, 0, 0, .5) }
+dialog.direct header { display: flex; gap: var(--s-2); align-items: center; padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line) }
+dialog.direct header .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+dialog.direct .body { padding: var(--s-4); display: grid; gap: var(--s-3) }
+dialog.direct .body p { margin: 0 }
+dialog.direct input[type=text] { font-family: ui-monospace, monospace; font-size: .85rem }

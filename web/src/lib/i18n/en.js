@@ -529,4 +529,22 @@ export default {
   'adm.similarPw': 'The original link has a password, which cannot be copied.',
   'adm.similarNoPw': 'Create the new link without a password',
   'adm.similarPwRequired': 'Enter a password for the new link, or confirm that it should have none.',
+
+  // ---- direct links ------------------------------------------------------------------------------------------------
+  'pub.direct': 'Direct link',
+  'pub.directAria': 'Direct link for {name}',
+  'dl.title': 'Direct link',
+  'dl.intro': 'For a server or a script. Anyone who has this link can download this file until {when}, without signing in. It stops earlier if the sender withdraws the share or changes its password.',
+  'dl.lifetime': 'Valid for',
+  'dl.hours': { one: '{n} hour', other: '{n} hours' },
+  'dl.creating': 'Creating the link…',
+  'dl.link': 'Link',
+  'dl.copyLink': 'Copy link',
+  'dl.copyCurl': 'Copy curl command',
+  'dl.copyAria2': 'Copy aria2c command',
+  'dl.copied': 'Copied ✓',
+  'dl.resume': 'If the transfer is interrupted, run the same command again: it resumes where it stopped.',
+  'dl.manual': 'The clipboard is not available here. Select the text above and copy it.',
+  'dl.close': 'Close',
+  'ev.download_direct': 'downloaded (direct link)',
 }

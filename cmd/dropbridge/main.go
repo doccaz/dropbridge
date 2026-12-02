@@ -38,6 +38,15 @@ func envInt(key string, def int) int {
 	return def
 }
 
+func envDurationOr(key string, def time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return def
+}
+
 func envDuration(key string) time.Duration {
 	d, _ := time.ParseDuration(os.Getenv(key))
 	return d
@@ -61,6 +70,7 @@ func main() {
 		minFreeMB  = flag.Int("min-free-mb", envInt("DROPBRIDGE_MIN_FREE_MB", 1024), "refuse an upload that would leave less than this many MiB free on the disk (0 switches the guard off)")
 		notifyURL  = flag.String("notify-url", env("DROPBRIDGE_NOTIFY_URL", ""), "webhook that is told about uploads, first openings, full quotas and low disk (Slack, Discord, ntfy or generic JSON). It is a secret: prefer the environment variable, which does not show in the process list")
 		notifyFmt  = flag.String("notify-format", env("DROPBRIDGE_NOTIFY_FORMAT", "auto"), "auto, slack, discord, ntfy or json (auto picks from the address)")
+		directMax  = flag.Duration("direct-link-max", envDurationOr("DROPBRIDGE_DIRECT_LINK_MAX", 24*time.Hour), "the longest a direct download link (a signed address for one file, for scripts and servers) may live; 0 turns direct links off")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 		showVer    = flag.Bool("version", false, "print the version, project address and licence, then exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
@@ -158,7 +168,7 @@ func main() {
 		log.Printf("notifications on (%s)", notifier.Describe())
 	}
 	defer notifier.Close(5 * time.Second)
-	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html"), MinFree: int64(*minFreeMB) << 20, Notify: notifier})
+	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html"), MinFree: int64(*minFreeMB) << 20, Notify: notifier, DirectMax: *directMax})
 	commit, built := buildInfo()
 	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, MinFree: int64(*minFreeMB) << 20, Notify: notifier, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
 		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})

@@ -8,6 +8,7 @@
   import { homeUrl } from '../lib/site.js'
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
+  import DirectLink from './DirectLink.svelte'
   import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
   import Lang from '../lib/Lang.svelte'
@@ -29,6 +30,7 @@
   let cwd = $state('') // current folder (relative)
   let entries = $state([])
   let linkNote = $state('') // result of "Copy link", shown briefly
+  let directFile = $state(null) // {name, path} while the direct-link dialog is open
   let previewIndex = $state(null) // index into `previewable` while a preview is open
   let listError = $state('')
   let query = $state('')
@@ -440,6 +442,7 @@
               <span class="muted date">{fmtDate(e.modified)}</span>
               {#if previewKind(e.name)}<button onclick={() => openPreview(e)} aria-label={t('pub.previewAria', { name: e.name })}>{t('pub.preview')}</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
               <button onclick={() => download(e)} aria-label={t('pub.downloadAria', { name: e.name })}>{t('pub.download')}</button>
+              {#if me.directMaxMinutes}<button class="quiet" onclick={() => (directFile = { name: e.name, path: join(cwd, e.name) })} aria-label={t('pub.directAria', { name: e.name })}>{t('pub.direct')}</button>{/if}
             {/if}
           </div>
         {:else}
@@ -452,6 +455,10 @@
 </main>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
+
+{#if directFile}
+  <DirectLink file={directFile} max={me.directMaxMinutes} onclose={() => (directFile = null)} />
+{/if}
 
 {#if previewIndex !== null && previewIndex >= 0}
   <Preview items={previewable} bind:index={previewIndex} onclose={() => (previewIndex = null)} ondownload={(it) => download(entries.find((x) => x.name === it.name))} />

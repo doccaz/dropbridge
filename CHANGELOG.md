@@ -11,6 +11,11 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
   hash is stored), so when the original had one the form asks for a password or an explicit "no password" and refuses to
   create a silently public copy.
 
+- **Direct links**: a signed, time-limited address for one file that needs no cookie, so a script on a server can fetch it
+  (`curl -C -`, `aria2c`), with the commands ready to copy (quoted for a POSIX shell). Bound to the link, the file, an end
+  time and the password state; re-checked on every request like a session; never logged; `no-store`; throttled like any
+  download; closed with the share; `--direct-link-max` (default 24h, `0` = off) also kills links already handed out.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

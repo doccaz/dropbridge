@@ -63,6 +63,8 @@ type PublicConfig struct {
 	Device func(path string) uint64
 	// Notify tells the administrator what happens (nil: nothing is sent).
 	Notify *notify.Notifier
+	// DirectMax is the longest a direct download link may live; 0 turns direct links off (also for ones already handed out).
+	DirectMax time.Duration
 }
 
 type public struct {
@@ -100,6 +102,11 @@ func NewPublic(c PublicConfig) http.Handler {
 	mux.Handle("GET /api/me", p.sess(p.me))
 	mux.Handle("GET /api/files", p.sess(p.list))
 	mux.Handle("GET /api/download", p.sess(p.download))
+	mux.Handle("POST /api/direct", p.sess(p.directCreate))
+	// direct links carry their own signature and no cookie; anything else under /d/ is a plain 404, never the app
+	mux.HandleFunc("GET /d/{token}/{name...}", p.direct)
+	mux.HandleFunc("GET /d/{token}", p.direct)
+	mux.HandleFunc("/d/", func(w http.ResponseWriter, r *http.Request) { http.Error(w, msgUnavailable, http.StatusNotFound) })
 	mux.Handle("GET /api/preview", p.sess(p.preview))
 	mux.Handle("POST /api/uploads", p.sess(p.uploadInit))
 	mux.Handle("PUT /api/uploads/{id}/{n}", p.sess(p.uploadChunk))
@@ -121,6 +128,9 @@ func (p *public) gated(next http.Handler) http.Handler {
 			switch {
 			case strings.HasPrefix(r.URL.Path, "/api/"):
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "closed"})
+				return
+			case strings.HasPrefix(r.URL.Path, "/d/"):
+				http.Error(w, "This share has been closed.", http.StatusGone)
 				return
 			case strings.HasPrefix(r.URL.Path, "/s/"):
 				if p.UI == nil || r.Method != http.MethodGet {
@@ -170,6 +180,8 @@ func headers(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/s/") {
 			h.Set("Cache-Control", "no-store")
+		} else if strings.HasPrefix(r.URL.Path, "/d/") {
+			h.Set("Cache-Control", "private, no-store") // a direct link's address is a credential: nothing may keep a copy of what it serves
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -264,6 +276,20 @@ type session struct {
 
 func (s *session) space() (*files.Space, error) { return files.Open(s.root.Path, s.link.Subpath) }
 
+// liveLink is the check every request has to pass, whether it carries a session cookie or a direct link: the link
+// still exists and is active (not revoked, not expired), and the password has not changed since the credential was
+// issued. It returns a non-zero status and a message when the request must be refused.
+func (p *public) liveLink(id int64, fingerprint string) (store.Link, store.Root, int, string) {
+	l, root, err := p.Store.LinkByID(id)
+	if err != nil || l.State(p.Now()) != store.StateActive {
+		return store.Link{}, store.Root{}, http.StatusGone, msgUnavailable
+	}
+	if subtle.ConstantTimeCompare([]byte(fingerprint), []byte(p.sessionFingerprint(l))) != 1 {
+		return store.Link{}, store.Root{}, http.StatusUnauthorized, "session required" // the password changed since it was issued
+	}
+	return l, root, 0, ""
+}
+
 // sess authenticates via the session cookie and re-checks the link (revoked,
 // expired, folder permissions) on every single request.
 func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http.Handler {
@@ -277,13 +303,9 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 			http.Error(w, "session required", http.StatusUnauthorized)
 			return
 		}
-		l, root, err := p.Store.LinkByID(id)
-		if err != nil || l.State(p.Now()) != store.StateActive {
-			http.Error(w, msgUnavailable, http.StatusGone)
-			return
-		}
-		if subtle.ConstantTimeCompare([]byte(fp), []byte(p.sessionFingerprint(l))) != 1 {
-			http.Error(w, "session required", http.StatusUnauthorized) // the password changed since this session began
+		l, root, status, msg := p.liveLink(id, fp)
+		if status != 0 {
+			http.Error(w, msg, status)
 			return
 		}
 		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps)})
@@ -315,6 +337,8 @@ type meView struct {
 	Message      string   `json:"message"`
 	AllowedTypes []string `json:"allowedTypes"` // empty = any kind of file
 	MaxFileBytes int64    `json:"maxFileBytes"` // 0 = no limit
+	// the longest a direct download link may last, in minutes; 0 when they are off or this link cannot download
+	DirectMaxMinutes int `json:"directMaxMinutes"`
 }
 
 func (p *public) effectiveRate(l store.Link) int64 {
@@ -342,7 +366,8 @@ func (p *public) meOf(s *session) meView {
 	return meView{ClosesAt: closes, Label: s.link.Label, CanUpload: s.link.CanUpload(s.root), CanDownload: s.link.CanDownload(s.root),
 		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
 		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt,
-		Message: s.link.Message, AllowedTypes: splitTypes(s.link.AllowedTypes), MaxFileBytes: s.link.MaxFileBytes}
+		Message: s.link.Message, AllowedTypes: splitTypes(s.link.AllowedTypes), MaxFileBytes: s.link.MaxFileBytes,
+		DirectMaxMinutes: p.directMinutes(s)}
 }
 
 // me is what a returning page (a reload, a new tab) asks for. Unlike the response to starting a session it
