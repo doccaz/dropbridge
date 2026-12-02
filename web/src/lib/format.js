@@ -64,3 +64,9 @@ export function fmtExpiry(iso, now = Date.now(), { locale = 'en-GB', timeZone } 
 export function pageTitle(share, expiry) {
   return [share && share !== 'dropbridge' ? share : '', expiry, 'dropbridge'].filter(Boolean).join(' · ')
 }
+
+/** "2 Dec 2026", or '' when there is no usable date (the file list's Modified column). */
+export function fmtDate(iso, { locale = 'en-GB', timeZone } = {}) {
+  const t = iso && !String(iso).startsWith('0001') ? Date.parse(iso) : NaN
+  return Number.isFinite(t) ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(t) : ''
+}

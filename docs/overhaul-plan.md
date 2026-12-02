@@ -42,7 +42,7 @@ Results are in "Phase 1 results" below.
   0 targets under 24 px on the customer page; one squeezed input in the admin folder picker was found and fixed (it now wraps).
   Inline styles remain only where a value is computed (progress widths, the spacer above the tray).
 
-### Phase 3 — Customer page
+### Phase 3 — Customer page (done 2026-12-02)
 
 - Header: product mark, link title, one quiet "Copy link"; mode as plain words.
 - File list: type icons (inline SVG), size and modified date, folders first, filter box and sort for long lists,
@@ -51,6 +51,12 @@ Results are in "Phase 1 results" below.
   failure and cancellation, "Uploading" / "Downloading" in words (#9).
 - Empty, error, closed, expired and ended states share one neutral card.
 - Exit: matrix at 1400/360/320 shows no overflow, no truncated name without a tooltip, bars with roles.
+- Result (56 captures, light/dark, desktop and 360 px touch): 0 contrast failures, 0 overflow, 0 targets under 24 px, 0 progress bars
+  without a role, 0 controls without a name, 0 clipped inputs; the only customer-side truncation without a tooltip was the tray summary
+  (fixed). What was built: file-type icons, modified dates, a filter box and sort (name, modified, size; folders first, numbers sorted
+  naturally; shown from 7 entries up; 5,000 entries filter in about a quarter of a second), "Uploading / Uploaded / Upload failed" words,
+  progressbar semantics, a polite live region that reads out finished, failed and canceled transfers, a collapsible tray that is a bar along
+  the bottom edge on phones, and per-row accessible names (Download <file>, Preview <file>).
 
 ### Phase 4 — Admin
 

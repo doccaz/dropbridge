@@ -8,8 +8,11 @@
   import { homeUrl } from '../lib/site.js'
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
-  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle } from '../lib/format.js'
+  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
+  import FileIcon from './FileIcon.svelte'
+  import { transferVerb, progressOf, announcements } from '../lib/transfers.js'
+  import { fileKind, viewEntries } from '../lib/filelist.js'
 
   let phase = $state('loading') // loading | password | ready | closed
   // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
@@ -25,6 +28,10 @@
   let linkNote = $state('') // result of "Copy link", shown briefly
   let previewIndex = $state(null) // index into `previewable` while a preview is open
   let listError = $state('')
+  let query = $state('')
+  let sortKey = $state('name')
+  let sortDesc = $state(false)
+  const view = $derived(viewEntries(entries, { query, key: sortKey, desc: sortDesc }))
 
   let over = $state(false)
   let transfers = $state([]) // plain view-models
@@ -105,6 +112,7 @@
     try {
       entries = await publicApi('GET', '/api/files?path=' + encodeURIComponent(path))
       cwd = path
+      query = ''
     } catch (e) {
       listError = e.message || 'Could not list this folder.'
       if (e.status === 401 || e.status === 410) sessionEnded()
@@ -122,7 +130,7 @@
     setTimeout(() => (linkNote = ''), 4000)
   }
   const join = (a, b) => (a ? a + '/' + b : b)
-  const previewable = $derived(entries.filter((e) => !e.dir && previewKind(e.name)).map((e) => ({ name: e.name, size: e.size, path: join(cwd, e.name) })))
+  const previewable = $derived(view.items.filter((e) => !e.dir && previewKind(e.name)).map((e) => ({ name: e.name, size: e.size, path: join(cwd, e.name) })))
   const openPreview = (e) => (previewIndex = previewable.findIndex((p) => p.name === e.name))
   const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
 
@@ -157,6 +165,7 @@
     if (raf) return
     raf = requestAnimationFrame(() => {
       raf = 0
+      const prev = transfers
       transfers = transfers.map((t) => {
         const l = live.get(t.id)
         if (!l) return t
@@ -166,6 +175,11 @@
         }
         return { ...t, ...l.view }
       })
+      const said = announcements(prev, transfers)
+      if (said.length) {
+        announce = ''
+        setTimeout(() => (announce = said.join('. ')), 60) // clearing first makes a repeated message be read again
+      }
       if (transfers.some((t) => t.sessionLost)) sessionEnded()
     })
   }
@@ -330,6 +344,13 @@
     document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : 'dropbridge'
   })
   let trayH = $state(0)
+  let trayOpen = $state(true)
+  let announce = $state('') // read out by a polite live region when a transfer ends
+  let seenTransfers = 0
+  $effect(() => {
+    if (transfers.length > seenTransfers) trayOpen = true // a new transfer opens a collapsed tray
+    seenTransfers = transfers.length
+  })
   const barClass = (t) => ({ done: 'done', error: 'err', paused: 'paused' })[t.state] || ''
 </script>
 
@@ -393,25 +414,44 @@
           {#if entries.length}<a class="zip" href={zipHref(cwd)} download title="Download everything in this folder as one ZIP file">Download folder as ZIP</a>{/if}
         </div>
         {#if listError}<p class="err">{listError}</p>{/if}
-        {#each entries as e (e.name)}
+        {#if entries.length > 6}
+          <div class="listtools">
+            <input type="search" class="filter" placeholder="Filter files" aria-label="Filter files in this folder" bind:value={query} autocomplete="off" spellcheck="false" />
+            <label class="sortby">Sort by
+              <select bind:value={sortKey}>
+                <option value="name">Name</option>
+                <option value="modified">Modified</option>
+                <option value="size">Size</option>
+              </select>
+            </label>
+            <button class="quiet icon" onclick={() => (sortDesc = !sortDesc)} aria-label={sortDesc ? 'Sorted descending; switch to ascending' : 'Sorted ascending; switch to descending'} title={sortDesc ? 'Descending' : 'Ascending'}>{sortDesc ? '↓' : '↑'}</button>
+          </div>
+          {#if query.trim()}<p class="muted" role="status">Showing {view.shown} of {view.total}</p>{/if}
+        {/if}
+        {#each view.items as e (e.name)}
           <div class="row">
+            <FileIcon kind={fileKind(e.name, e.dir)} />
             {#if e.dir}
-              <button class="grow dir" title={e.name} onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
-              <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file">ZIP</a>
+              <button class="grow dir" title={e.name} onclick={() => load(join(cwd, e.name))}>{e.name}</button>
+              <span class="muted date">{fmtDate(e.modified)}</span>
+              <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file" aria-label={`Download ${e.name} as a ZIP file`}>ZIP</a>
             {:else}
               <span class="grow name" title={e.name}>{e.name}</span>
               <span class="muted size">{fmtBytes(e.size)}</span>
-              {#if previewKind(e.name)}<button onclick={() => openPreview(e)}>Preview</button>{/if}
-              <button onclick={() => download(e)}>Download</button>
+              <span class="muted date">{fmtDate(e.modified)}</span>
+              {#if previewKind(e.name)}<button onclick={() => openPreview(e)} aria-label={`Preview ${e.name}`}>Preview</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
+              <button onclick={() => download(e)} aria-label={`Download ${e.name}`}>Download</button>
             {/if}
           </div>
         {:else}
-          <p class="muted">This folder is empty.</p>
+          <p class="muted">{entries.length ? 'No files match this filter.' : 'This folder is empty.'}</p>
         {/each}
       </div>
     {/if}
   {/if}
 </main>
+
+<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
 
 {#if previewIndex !== null && previewIndex >= 0}
   <Preview items={previewable} bind:index={previewIndex} onclose={() => (previewIndex = null)} ondownload={(it) => download(entries.find((x) => x.name === it.name))} />
@@ -421,22 +461,25 @@
   <div aria-hidden="true" style="height:{trayH + 24}px"></div> <!-- keeps the last rows reachable above the fixed tray -->
   <aside class="tray" aria-label="Transfers" bind:offsetHeight={trayH}>
     <h3>
-      <span class="grow">{active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
+      <span class="grow" title={`${active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — ${fmtBytes(totalDone)} / ${fmtBytes(totalSize)}`}>{active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
       {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}
+      <button class="quiet icon" onclick={() => (trayOpen = !trayOpen)} aria-expanded={trayOpen} aria-controls="tray-list">{trayOpen ? 'Hide' : 'Show'}</button>
       <button class="icon" onclick={clearFinished}>Clear finished</button>
     </h3>
-    <div class="bar {active.length ? '' : 'done'}"><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
+    <div class="bar {active.length ? '' : 'done'}" role="progressbar" aria-label="All transfers" aria-valuemin="0" aria-valuemax="100" aria-valuenow={fmtPct(totalDone, totalSize) | 0}><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
+    {#if trayOpen}
+    <div id="tray-list">
     {#each transfers as t (t.id)}
       <div class="t" class:is-paused={t.state === 'paused'}>
         <div class="top">
-          <span class="name" title={t.name}>{t.kind === 'up' ? '↑' : '↓'} {t.name}</span>
-          {#if t.state === 'paused'}<span class="pill paused-pill" role="status">⏸ Paused</span>{/if}
-          {#if t.kind === 'up' && ['uploading', 'starting'].includes(t.state)}<button class="icon" onclick={() => control(t, 'pause')}>Pause</button>{/if}
-          {#if t.state === 'paused'}<button class="icon" onclick={() => control(t, 'resume')}>Resume</button>{/if}
-          {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)}>Retry</button>{/if}
-          {#if !['done', 'error', 'canceled'].includes(t.state)}<button class="icon danger" onclick={() => control(t, 'cancel')}>Cancel</button>{/if}
+          <span class="name" title={t.name}><span class="verb">{transferVerb(t)}</span> {t.name}</span>
+          {#if t.state === 'paused'}<span class="pill paused-pill">⏸ Paused</span>{/if}
+          {#if t.kind === 'up' && ['uploading', 'starting'].includes(t.state)}<button class="icon" onclick={() => control(t, 'pause')} aria-label={`Pause ${t.name}`}>Pause</button>{/if}
+          {#if t.state === 'paused'}<button class="icon" onclick={() => control(t, 'resume')} aria-label={`Resume ${t.name}`}>Resume</button>{/if}
+          {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)} aria-label={`Retry ${t.name}`}>Retry</button>{/if}
+          {#if !['done', 'error', 'canceled'].includes(t.state)}<button class="icon danger" onclick={() => control(t, 'cancel')} aria-label={`Cancel ${t.name}`}>Cancel</button>{/if}
         </div>
-        <div class="bar {barClass(t)}"><i class="sent" style="width:{fmtPct(t.state === 'done' ? t.size : (t.sent ?? t.done), t.size)}%"></i><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
+        <div class="bar {barClass(t)}" role="progressbar" aria-label={`${transferVerb(t)} ${t.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressOf(t)}><i class="sent" style="width:{fmtPct(t.state === 'done' ? t.size : (t.sent ?? t.done), t.size)}%"></i><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
         <div class="meta">
           {#if t.state === 'error'}
             <span class="err">{t.error || 'Failed'}</span>
@@ -445,7 +488,7 @@
             {#if t.kind === 'up'}
               {#if t.sha}
                 <span class="sha" title={t.sha}>SHA-256 <code>{t.sha.slice(0, 16)}…</code>
-                  <button class="icon" onclick={() => copyText(t.sha)}>Copy</button></span>
+                  <button class="icon" onclick={() => copyText(t.sha)} aria-label={`Copy SHA-256 of ${t.name}`}>Copy</button></span>
               {:else}<span class="muted">calculating checksum…</span>{/if}
             {/if}
           {:else if t.state === 'canceled'}
@@ -462,5 +505,7 @@
         </div>
       </div>
     {/each}
+    </div>
+    {/if}
   </aside>
 {/if}

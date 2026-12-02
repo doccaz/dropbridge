@@ -18,6 +18,9 @@ header .title { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; white-spa
 header .brand { font-size: var(--text-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
 button.theme { color: var(--muted) }
 
+/* text for screen readers only */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0 }
+
 /* ---- surfaces ----------------------------------------------------------------------------------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-4); box-shadow: var(--shadow-1) }
 .row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line) }
@@ -71,6 +74,19 @@ input::placeholder { color: var(--muted); opacity: 1 }
 .bar.paused > i { background: repeating-linear-gradient(135deg, var(--warn-fill) 0 8px, color-mix(in srgb, var(--warn-fill) 70%, var(--surface)) 8px 16px) }
 .bar.paused > i.sent, .bar.err > i.sent { display: none }
 
+/* ---- file list ---- */
+.listtools { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: 0 0 var(--s-2) }
+.listtools .filter { flex: 1 1 12rem; width: auto }
+.listtools .sortby { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: var(--text-sm) }
+.ficon { flex: none; color: var(--muted) }
+.ficon.folder { color: var(--accent) }
+.files .row > .dir { margin-left: calc(var(--s-2) * -1) }
+.files .row > .date { white-space: nowrap; min-width: 6.5em; text-align: right }
+.files .row > .size { min-width: 4.5em; text-align: right }
+.files .row > button:not(.dir), .files .row > .slot { min-width: 5.75rem }
+.files .row > .slot { display: block }
+input[type=search] { font: inherit; min-height: var(--control); padding: 0 .65rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r) }
+
 /* ---- customer page ---------------------------------------------------------------------------------- */
 .drop { border: 2px dashed var(--line-strong); border-radius: var(--r-xl); padding: var(--s-5); text-align: center; color: var(--muted); background: var(--surface) }
 .drop.over { border-color: var(--accent); background: var(--accent-soft) }
@@ -86,6 +102,7 @@ button.dir { cursor: pointer; font-weight: 600; text-align: left; justify-conten
 .t { padding: .45rem 0; border-top: 1px solid var(--line) } .t:first-of-type { border-top: 0 }
 .t .top { display: flex; gap: var(--s-2); align-items: center }
 .t .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.t .verb { color: var(--muted); font-size: var(--text-xs); margin-right: var(--s-1) }
 .t .meta { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: var(--s-1) }
 /* paused transfers: amber, striped bar and a clear label, so "waiting for you" is not mistaken for "stuck" */
 .t.is-paused { background: var(--warn-bg); border-radius: var(--r-sm); padding-left: var(--s-2); padding-right: var(--s-2) }
@@ -119,8 +136,13 @@ form.edit select { max-width: 100% }
 
 /* ---- narrow screens: a file's name gets its own line, so it is never cut to a letter or two ---------------- */
 @media (max-width: 520px) {
+  /* on a phone the tray is a bar along the bottom edge, not a floating panel */
+  .tray { left: 0; right: 0; bottom: 0; width: auto; max-height: 45vh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0 }
   .files .row { flex-wrap: wrap; row-gap: .4rem }
   .files .row > .name { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere }
-  .files .row > .size { margin-right: auto }
+  .files .row > .size { margin-right: 0; min-width: 0; text-align: left }
+  .files .row > .date { margin-right: auto; min-width: 0; text-align: left }
+  .files .row > .slot { display: none }
+  .files .row > .name { flex: 1 1 calc(100% - 2rem) }
   .files .row > button.dir { white-space: normal; overflow-wrap: anywhere }
 }

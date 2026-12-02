@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -108,5 +108,19 @@ describe('pageTitle', () => {
   })
   it('does not repeat the project name when the share is called that', () => {
     expect(pageTitle('dropbridge', 'No expiry date')).toBe('No expiry date · dropbridge')
+  })
+})
+
+describe('fmtDate', () => {
+  const opts = { locale: 'en-GB', timeZone: 'UTC' }
+  it('shows a short unambiguous date', () => {
+    expect(fmtDate('2026-12-02T17:57:00Z', opts)).toBe('2 Dec 2026')
+    expect(fmtDate('2026-01-09T00:00:00Z', opts)).toBe('9 Jan 2026')
+  })
+  it('shows nothing when there is no usable date', () => {
+    expect(fmtDate('', opts)).toBe('')
+    expect(fmtDate(undefined, opts)).toBe('')
+    expect(fmtDate('0001-01-01T00:00:00Z', opts)).toBe('')
+    expect(fmtDate('not a date', opts)).toBe('')
   })
 })
