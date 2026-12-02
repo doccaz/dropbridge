@@ -28,3 +28,7 @@ export function fmtPct(done, total) {
   if (!total) return 100
   return Math.max(0, Math.min(100, (done / total) * 100))
 }
+
+const MODES = { both: 'Upload and download', upload: 'Upload only', download: 'Download only' }
+/** What a link's mode lets the customer do, in words. */
+export const modeLabel = (m) => MODES[m] ?? m

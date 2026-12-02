@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -36,5 +36,16 @@ describe('format', () => {
     expect(fmtPct(0, 0)).toBe(100)
     expect(fmtPct(20, 10)).toBe(100)
     expect(fmtPct(-1, 10)).toBe(0)
+  })
+})
+
+describe('modeLabel', () => {
+  it('names a link mode the way the form and the customer page do', () => {
+    expect(modeLabel('both')).toBe('Upload and download')
+    expect(modeLabel('upload')).toBe('Upload only')
+    expect(modeLabel('download')).toBe('Download only')
+  })
+  it('shows an unknown mode as it is rather than hiding it', () => {
+    expect(modeLabel('future')).toBe('future')
   })
 })

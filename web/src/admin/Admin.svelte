@@ -1,6 +1,6 @@
 <script>
   import { api, ApiError, getToken, setToken } from '../lib/api.js'
-  import { fmtBytes } from '../lib/format.js'
+  import { fmtBytes, modeLabel } from '../lib/format.js'
 
   let authed = $state(!!getToken())
   let tokenInput = $state('')
@@ -230,7 +230,7 @@
         <div class="row">
           <div class="grow">
             <strong>{l.label || '(no label)'}</strong>
-            <span class="pill">{l.mode}</span>
+            <span class="pill" title="What the customer can do with this link">{modeLabel(l.mode)}</span>
             <span class="pill">{l.state}</span>
             {#if l.hasPassword}<span class="pill">password</span>{/if}
             <div class="muted">{l.rootName}{l.subpath ? ' / ' + l.subpath : ''} · expires {expiry(l)}
