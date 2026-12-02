@@ -70,6 +70,14 @@ rate-limited proxies:
 - If the worker cannot run (a private window, blocked site storage), or the file is small, the browser's
   own single-stream download is used, so downloads always work.
 
+## Previews
+
+Files that browsers show safely get a **Preview** button on the customer page: images, PDFs, video, audio and plain
+text (the first 256 KiB). It opens a dialog with previous/next arrows for the files in the folder. HTML, SVG, XML and
+scripts are never previewed: they share the page's origin, so the server refuses them (415) and serves every
+preview with a fixed content type, `nosniff`, a locked-down Content-Security-Policy and no caching. A viewing is
+logged once as "previewed" in the activity log.
+
 ## Develop
 
     make test      # go test -race ./...

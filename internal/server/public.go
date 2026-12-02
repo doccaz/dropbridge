@@ -80,6 +80,7 @@ func NewPublic(c PublicConfig) http.Handler {
 	mux.Handle("GET /api/me", p.sess(p.me))
 	mux.Handle("GET /api/files", p.sess(p.list))
 	mux.Handle("GET /api/download", p.sess(p.download))
+	mux.Handle("GET /api/preview", p.sess(p.preview))
 	mux.Handle("POST /api/uploads", p.sess(p.uploadInit))
 	mux.Handle("PUT /api/uploads/{id}/{n}", p.sess(p.uploadChunk))
 	mux.Handle("POST /api/uploads/{id}/complete", p.sess(p.uploadComplete))

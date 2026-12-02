@@ -6,6 +6,8 @@
   import { parallelDownload } from '../lib/downloader.js'
   import { startSwDownload, swDownloadSupported, registerDownloadWorker } from '../lib/swdownload.js'
   import { homeUrl } from '../lib/site.js'
+  import { previewKind } from '../lib/preview.js'
+  import Preview from './Preview.svelte'
   import { fmtBytes, fmtRate, fmtEta, fmtPct } from '../lib/format.js'
 
   let phase = $state('loading') // loading | password | ready | closed
@@ -19,6 +21,7 @@
 
   let cwd = $state('') // current folder (relative)
   let entries = $state([])
+  let previewIndex = $state(null) // index into `previewable` while a preview is open
   let listError = $state('')
 
   let over = $state(false)
@@ -106,6 +109,8 @@
   }
   const zipHref = (p) => '/api/zip' + (p ? '?path=' + encodeURIComponent(p) : '')
   const join = (a, b) => (a ? a + '/' + b : b)
+  const previewable = $derived(entries.filter((e) => !e.dir && previewKind(e.name)).map((e) => ({ name: e.name, size: e.size, path: join(cwd, e.name) })))
+  const openPreview = (e) => (previewIndex = previewable.findIndex((p) => p.name === e.name))
   const crumbPath = (i) => crumbs.slice(0, i + 1).join('/')
 
   // The server hashes finished uploads in the background; poll until the checksum is ready.
@@ -370,6 +375,7 @@
             {:else}
               <span class="grow">{e.name}</span>
               <span class="muted">{fmtBytes(e.size)}</span>
+              {#if previewKind(e.name)}<button onclick={() => openPreview(e)}>Preview</button>{/if}
               <button onclick={() => download(e)}>Download</button>
             {/if}
           </div>
@@ -380,6 +386,10 @@
     {/if}
   {/if}
 </main>
+
+{#if previewIndex !== null && previewIndex >= 0}
+  <Preview items={previewable} bind:index={previewIndex} onclose={() => (previewIndex = null)} ondownload={(it) => download(entries.find((x) => x.name === it.name))} />
+{/if}
 
 {#if transfers.length}
   <aside class="tray" aria-label="Transfers">

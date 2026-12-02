@@ -186,3 +186,15 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 - Known: Firefox shows its own "could not be saved" alert when a download is cancelled from the page.
 - Not verified: a very slow customer link where Firefox might stop an idle worker (a 10 s ping from the page plus waitUntil are
   in place); worth one long real-world transfer.
+
+## File previews (done 2026-12-01)
+- `GET /api/preview?path=` serves an allowlist of extensions inline (`internal/server/preview.go`, table `previewTypes`) with a fixed
+  Content-Type, nosniff, `default-src 'none'` CSP (+`sandbox` for everything except PDF, whose viewer cannot run sandboxed),
+  `private, no-store`. HTML/SVG/XML/JS never; unknown -> 415. Same confinement, link mode check, throttle and Range support as download.
+  Audited once as `preview` (not `download`). `X-Frame-Options` is SAMEORIGIN here only (global DENY elsewhere) so the dialog can frame PDFs;
+  a test pins DENY on the other endpoints.
+- UI: `<dialog>` (`Preview.svelte`): image, video, audio, PDF iframe, text via Range fetch; arrows/Esc; Download button; error fallback.
+  `lib/preview.js` is the client allowlist; a test reads preview.go and fails if the client offers anything the server does not.
+- Verified in Chrome against the built binary: image, wav, text (HTML shown as text, 256 KiB cut + note), PDF viewer, arrow navigation, Esc,
+  html/svg refused. Found and fixed: PDFs were blank because of the global X-Frame-Options. Not checked: Firefox's pdf.js in the dialog.
+- Note: Cloudflare rewrites sw.js's Cache-Control to max-age=14400 (zone browser-cache TTL); browsers still revalidate worker scripts, so updates apply.
