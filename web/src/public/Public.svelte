@@ -10,6 +10,7 @@
   import Preview from './Preview.svelte'
   import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
+  import { PROJECT_URL } from '../lib/project.js'
   import FileIcon from './FileIcon.svelte'
   import { transferVerb, progressOf, announcements } from '../lib/transfers.js'
   import { fileKind, viewEntries } from '../lib/filelist.js'
@@ -449,7 +450,7 @@
       </div>
     {/if}
   {/if}
-  <footer class="powered">Powered by dropbridge · open source, Apache-2.0</footer>
+  <footer class="powered">Powered by <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">dropbridge</a></footer>
 </main>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
