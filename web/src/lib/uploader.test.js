@@ -159,19 +159,73 @@ describe('Uploader', () => {
     expect(srv.log.put.length).toBe(1)
   })
 
-  it('tracks partial chunk progress and computes speed/ETA from a sliding window', async () => {
+  it('counts only server-confirmed bytes as done; bytes still in flight are reported separately', async () => {
+    // one chunk is completely sent, but the server has not answered yet (a throttled link, a proxy that buffers)
+    let release
+    const gate = new Promise((r) => (release = r))
+    const srv = fakeServer({ chunkSize: 100, parallel: 1, putImpl: async (p, b, { onProgress }) => { onProgress(100); await gate } })
     let t = 0
-    const srv = fakeServer({ chunkSize: 100, parallel: 1, putImpl: async (p, b, { onProgress }) => { onProgress(50); t += 1000; onProgress(100); t += 1000 } })
-    const u = mk(srv, 200, { now: () => t })
-    await u.run()
-    expect(u.bytesDone).toBe(200)
-    expect(u.speed).toBeGreaterThan(0)
+    const u = mk(srv, 100, { now: () => t })
+    const run = u.run()
+    await new Promise((r) => setTimeout(r, 0))
+    t = 5000 // five seconds pass with everything handed to the network and nothing confirmed
+    expect(u.bytesSent).toBe(100)
+    expect(u.bytesDone).toBe(0)
+    expect(u.state).toBe('uploading')
+    expect(u.speed).toBe(0) // no estimate from bytes the proxy merely accepted
+    expect(u.eta).toBe(Infinity)
+    release()
+    await run
+    expect(u.state).toBe('done')
+    expect(u.bytesDone).toBe(100)
+  })
+
+  it('partial progress of a chunk raises bytesSent only, and a retry resets it', () => {
+    const srv = fakeServer()
     const mid = new Uploader({ file: file(1000), relPath: 'x', api: srv.api, putChunk: srv.putChunk, pool: new Pool(1), now: () => 0 })
-    mid.size = 1000
     mid.noteProgress(0, 250) // chunk 0 is 250 bytes in
-    expect(mid.bytesDone).toBe(250)
-    mid.noteProgress(0, 0) // a retry resets the partial
+    expect(mid.bytesSent).toBe(250)
     expect(mid.bytesDone).toBe(0)
+    mid.noteProgress(0, 0)
+    expect(mid.bytesSent).toBe(0)
+    mid.noteProgress(0, 5000) // never more than the file
+    expect(mid.bytesSent).toBe(1000)
+  })
+
+  it('computes speed and ETA from confirmed chunks, counting resumed bytes as a baseline', async () => {
+    let t = 0
+    const seen = []
+    const srv = fakeServer({ chunkSize: 100, parallel: 1, putImpl: async (p, b, { onProgress }) => { onProgress(b.size); t += 2000 } })
+    const u = mk(srv, 400, { now: () => t, onChange: (x) => seen.push([x.bytesDone, x.speed, x.eta]) })
+    await u.run()
+    const after = (n) => seen.find((e) => e[0] === n)
+    expect(after(200)[1]).toBeCloseTo(50) // 200 B confirmed in 4 s
+    expect(after(200)[2]).toBeCloseTo(4) // 200 B left at 50 B/s
+
+    t = 0
+    const resumed = fakeServer({ chunkSize: 100, parallel: 1, received: [0], putImpl: async (p, b, { onProgress }) => { onProgress(b.size); t += 2000 } })
+    const seen2 = []
+    const r = mk(resumed, 300, { now: () => t, onChange: (x) => seen2.push([x.bytesDone, x.speed]) })
+    await r.run()
+    expect(seen2.find((e) => e[0] === 200)[1]).toBeCloseTo(50) // 100 B in 2 s, not 200 B in 2 s
+  })
+
+  it('lets the speed estimate decay when the server stops confirming', async () => {
+    let t = 0
+    let release
+    const gate = new Promise((r) => (release = r))
+    let n = 0
+    const srv = fakeServer({ chunkSize: 100, parallel: 1, putImpl: async (p, b, { onProgress }) => { onProgress(b.size); t += 2000; if (++n === 2) await gate } })
+    const u = mk(srv, 400, { now: () => t })
+    const run = u.run()
+    await new Promise((r) => setTimeout(r, 0))
+    const live = u.speed
+    expect(live).toBeGreaterThan(0)
+    t += 600_000 // ten minutes without a confirmation
+    expect(u.speed).toBe(0)
+    expect(u.eta).toBe(Infinity)
+    release()
+    await run
   })
 
   it('handles zero-byte files without chunks', async () => {

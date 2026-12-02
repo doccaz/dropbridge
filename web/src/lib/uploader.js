@@ -5,7 +5,8 @@
 const RETRY_DELAYS = [500, 1000, 2000, 4000, 8000, 16000]
 const FATAL = new Set([400, 403, 404, 409, 413]) // retrying cannot help
 const SESSION_LOST = new Set([401, 410])
-const SPEED_WINDOW_MS = 5000
+// Chunks are planned to take tens of seconds, so the estimate is taken over minutes, not seconds.
+const SPEED_WINDOW_MS = 180_000
 
 export const resumeKey = (file, relPath) => `${relPath.slice(-120)}|${file.size}|${file.lastModified}`.slice(0, 200)
 
@@ -48,11 +49,9 @@ export class Uploader {
     this.error = null
     this.sessionLost = false
     this.finalName = ''
-    this.speed = 0
-    this.eta = Infinity
-    this.partial = new Map() // chunk index -> bytes currently sent
-    this.doneBytes = 0 // bytes of fully confirmed chunks
-    this.samples = []
+    this.partial = new Map() // chunk index -> bytes handed to the network for chunks the server has not answered yet
+    this.doneBytes = 0 // bytes of chunks the server has confirmed
+    this.samples = [] // [time, doneBytes] at the start and at every confirmed chunk
     this.paused = false
     this.cancelled = false
     this.failed = false
@@ -60,10 +59,33 @@ export class Uploader {
     this.ctrl = new AbortController()
   }
 
+  /** Bytes the server has confirmed. This is the only figure that may be shown as progress. */
   get bytesDone() {
+    return Math.min(this.doneBytes, this.size)
+  }
+
+  /** Confirmed bytes plus bytes already handed to the network. A proxy or the OS may hold these, so they
+   * can run well ahead of what the server has (on a throttled link, by nearly the whole file). */
+  get bytesSent() {
     let n = this.doneBytes
     for (const v of this.partial.values()) n += v
     return Math.min(n, this.size)
+  }
+
+  /** Bytes per second, from confirmed chunks over the last few minutes; 0 until there is something to measure
+   * and again when the server has stopped confirming for a long time. */
+  get speed() {
+    const t = this.now()
+    const recent = this.samples.filter(([ts]) => t - ts <= SPEED_WINDOW_MS)
+    if (!recent.length) return 0
+    const [t0, b0] = recent[0]
+    const last = this.samples[this.samples.length - 1]
+    return last[1] > b0 && t > t0 ? ((last[1] - b0) / (t - t0)) * 1000 : 0
+  }
+
+  get eta() {
+    const v = this.speed
+    return v > 0 ? (this.size - this.bytesDone) / v : Infinity
   }
 
   #set(state) {
@@ -73,14 +95,13 @@ export class Uploader {
 
   noteProgress(index, loaded) {
     this.partial.set(index, loaded)
-    const t = this.now()
-    const b = this.bytesDone
-    this.samples.push([t, b])
-    while (this.samples.length > 2 && t - this.samples[0][0] > SPEED_WINDOW_MS) this.samples.shift()
-    const [t0, b0] = this.samples[0]
-    this.speed = t > t0 ? ((b - b0) / (t - t0)) * 1000 : this.speed
-    this.eta = this.speed > 0 ? (this.size - b) / this.speed : Infinity
     this.onChange(this)
+  }
+
+  #confirmed(bytes) {
+    this.doneBytes += bytes
+    this.samples.push([this.now(), this.doneBytes])
+    while (this.samples.length > 2 && this.now() - this.samples[1][0] > SPEED_WINDOW_MS) this.samples.shift()
   }
 
   pause() {
@@ -122,9 +143,8 @@ export class Uploader {
       try {
         await this.putChunk(`/api/uploads/${id}/${index}`, blob, { onProgress: (n) => this.noteProgress(index, n), signal: this.ctrl.signal })
         this.partial.delete(index)
-        this.doneBytes += blob.size
-        this.noteProgress(index, 0)
-        this.partial.delete(index)
+        this.#confirmed(blob.size)
+        this.onChange(this)
         return true
       } catch (err) {
         this.partial.delete(index)
@@ -159,6 +179,7 @@ export class Uploader {
       if (have.has(i)) this.doneBytes += Math.min(chunkSize, this.size - i * chunkSize)
       else pending.push(i)
     }
+    this.samples = [[this.now(), this.doneBytes]] // resumed bytes are the baseline, not speed
     this.#set('uploading')
     if (this.paused) this.#set('paused')
 

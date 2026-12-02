@@ -18,8 +18,9 @@ input[type=text], input[type=password] { font:inherit; padding:.4rem .6rem; bord
 .pill { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#e8f0fe; color:var(--blue) }
 
 /* customer page */
-.bar { height:8px; background:#e6ebf2; border-radius:99px; overflow:hidden }
-.bar > i { display:block; height:100%; background:var(--blue); transition:width .15s linear }
+.bar { height:8px; background:#e6ebf2; border-radius:99px; overflow:hidden; position:relative }
+.bar > i { display:block; height:100%; background:var(--blue); transition:width .15s linear; position:absolute; left:0; top:0 }
+.bar > i.sent { background:#9db7e3 } /* handed to the network, not yet confirmed by the server */
 .bar.done > i { background:#1a7f37 } .bar.err > i { background:#b3261e } .bar.paused > i { background:#9a7b00 }
 .drop { border:2px dashed #9fb1c7; border-radius:14px; padding:1.5rem; text-align:center; color:var(--muted); background:#fff }
 .drop.over { border-color:var(--blue); background:#eef4ff }
@@ -63,3 +64,4 @@ dialog.preview pre { margin:0; padding:1rem; width:100%; box-sizing:border-box; 
 .field .row.inline { border-bottom:0; padding:0 }
 .field input[type=text] { width:100%; box-sizing:border-box }
 .field p { margin:.35rem 0 0 }
+.bar.paused > i.sent, .bar.err > i.sent { display:none }

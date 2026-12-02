@@ -8,7 +8,7 @@
   import { homeUrl } from '../lib/site.js'
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
-  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf } from '../lib/format.js'
+  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta } from '../lib/format.js'
 
   let phase = $state('loading') // loading | password | ready | closed
   // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
@@ -161,7 +161,7 @@
         if (!l) return t
         if (l.kind === 'up') {
           const u = l.job
-          return { ...t, state: u.state, done: u.bytesDone, speed: u.speed, eta: u.eta, error: u.error?.message || '', final: u.finalName, sessionLost: u.sessionLost }
+          return { ...t, state: u.state, done: u.bytesDone, sent: u.bytesSent, speed: u.speed, eta: u.eta, error: u.error?.message || '', final: u.finalName, sessionLost: u.sessionLost }
         }
         return { ...t, ...l.view }
       })
@@ -422,7 +422,7 @@
           {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)}>Retry</button>{/if}
           {#if !['done', 'error', 'canceled'].includes(t.state)}<button class="icon danger" onclick={() => control(t, 'cancel')}>Cancel</button>{/if}
         </div>
-        <div class="bar {barClass(t)}"><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
+        <div class="bar {barClass(t)}"><i class="sent" style="width:{fmtPct(t.state === 'done' ? t.size : (t.sent ?? t.done), t.size)}%"></i><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
         <div class="meta">
           {#if t.state === 'error'}
             <span class="err">{t.error || 'Failed'}</span>
@@ -438,11 +438,11 @@
             <span>Canceled</span>
           {:else}
             {#if t.state === 'paused'}
-              <span class="paused-note">{fmtBytes(t.done)} of {fmtBytes(t.size)} sent — waiting for you to press Resume</span>
+              <span class="paused-note">{fmtBytes(t.done)} of {fmtBytes(t.size)} confirmed — waiting for you to press Resume</span>
               <span></span>
             {:else}
-              <span>{fmtBytes(t.done)} / {fmtBytes(t.size)}</span>
-              <span>{fmtRate(t.speed)} · {fmtEta(t.eta)}</span>
+              <span>{transferMeta(t).left}</span>
+              <span>{transferMeta(t).right}</span>
             {/if}
           {/if}
         </div>

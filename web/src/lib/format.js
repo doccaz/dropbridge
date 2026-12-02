@@ -34,3 +34,15 @@ const MODES = { both: 'Upload and download', upload: 'Upload only', download: 'D
 export const modeLabel = (m) => MODES[m] ?? m
 /** The mode name for what a link allows (the customer page is told the permissions, not the mode). */
 export const modeOf = ({ canUpload, canDownload }) => (canUpload && canDownload ? 'both' : canUpload ? 'upload' : 'download')
+
+/**
+ * The two status strings under a transfer's bar. For an upload only server-confirmed bytes count as progress;
+ * bytes handed to the network but not yet confirmed are shown as "in transit".
+ */
+export function transferMeta(t) {
+  if (t.kind !== 'up') return { left: `${fmtBytes(t.done)} / ${fmtBytes(t.size)}`, right: `${fmtRate(t.speed)} · ${fmtEta(t.eta)}` }
+  const transit = Math.max(0, (t.sent ?? t.done) - t.done)
+  const left = `${fmtBytes(t.done)} of ${fmtBytes(t.size)} confirmed` + (transit ? ` · ${fmtBytes(transit)} in transit` : '')
+  const right = Number.isFinite(t.eta) && t.speed > 0 ? `${fmtRate(t.speed)} · ${fmtEta(t.eta)}` : transit ? 'waiting for the server…' : 'measuring…'
+  return { left, right }
+}

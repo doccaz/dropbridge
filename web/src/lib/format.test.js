@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -53,5 +53,27 @@ describe('modeLabel', () => {
   })
   it('shows an unknown mode as it is rather than hiding it', () => {
     expect(modeLabel('future')).toBe('future')
+  })
+})
+
+describe('transferMeta', () => {
+  const MiB = 1024 * 1024
+  it('never calls handed-over bytes confirmed, and says it is waiting for the server', () => {
+    const m = transferMeta({ kind: 'up', size: 2 * MiB, done: 0, sent: 2 * MiB, speed: 0, eta: Infinity })
+    expect(m.left).toBe('0 B of 2.0 MiB confirmed · 2.0 MiB in transit')
+    expect(m.right).toBe('waiting for the server…')
+  })
+  it('shows speed and time left once the server has confirmed something', () => {
+    const m = transferMeta({ kind: 'up', size: 10 * MiB, done: 4 * MiB, sent: 4 * MiB, speed: MiB, eta: 6 })
+    expect(m.left).toBe('4.0 MiB of 10.0 MiB confirmed')
+    expect(m.right).toBe('1.0 MiB/s · 6s')
+  })
+  it('says it is measuring before anything has been sent or confirmed', () => {
+    expect(transferMeta({ kind: 'up', size: MiB, done: 0, sent: 0, speed: 0, eta: Infinity }).right).toBe('measuring…')
+  })
+  it('keeps the plain wording for downloads', () => {
+    const m = transferMeta({ kind: 'down', size: 10 * MiB, done: 5 * MiB, speed: MiB, eta: 5 })
+    expect(m.left).toBe('5.0 MiB / 10.0 MiB')
+    expect(m.right).toBe('1.0 MiB/s · 5s')
   })
 })
