@@ -1,4 +1,14 @@
-# dropbridge
+<p align="center">
+  <img src="assets/banner.png" alt="dropbridge: a temporary web file server for exchanging files through firewalls and proxies" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/doccaz/dropbridge/actions/workflows/ci.yml"><img src="https://github.com/doccaz/dropbridge/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/doccaz/dropbridge/releases"><img src="https://img.shields.io/github/v/release/doccaz/dropbridge?sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/doccaz/dropbridge" alt="Apache-2.0 licence"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/doccaz/dropbridge" alt="Go version">
+  <a href="https://github.com/doccaz/dropbridge/pkgs/container/dropbridge"><img src="https://img.shields.io/badge/container-ghcr.io-blue" alt="Container image on ghcr.io"></a>
+</p>
 
 A temporary, portable web file server for exchanging files with people behind strict firewalls and proxies.
 Customers only need a browser and HTTPS on 443. You share a folder through an admin page, hand out a link
