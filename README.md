@@ -43,6 +43,7 @@ In every case, point the tunnel's public hostname at the app's public port (`htt
 | `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
 | `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
+| `--public-url` | `DROPBRIDGE_PUBLIC_URL` | none (e.g. `https://files.example.org`: the address customers use; the admin UI builds copied links from it and you can change it there) |
 | `--upload-ttl` | | `24h` |
 | `--close-after` | `DROPBRIDGE_CLOSE_AFTER` | none (e.g. `72h`: stop serving customers this long after the first start) |
 | `--healthcheck` | | probe `/healthz` and exit (used by the image) |

@@ -686,3 +686,14 @@ func TestMidSessionUnavailableMessageIsNeutral(t *testing.T) {
 		t.Fatalf("%d %q", w.Code, w.Body)
 	}
 }
+
+func TestMeIncludesTheLinkPathForCopying(t *testing.T) {
+	e := newPenv(t, nil)
+	e.link("tok-share", store.ModeBoth, nil)
+	c := e.client()
+	c.login("tok-share", "")
+	me := decode[map[string]any](t, c.do("GET", "/api/me", nil, nil))
+	if me["linkPath"] != "/s/tok-share" {
+		t.Fatalf("linkPath = %v", me["linkPath"])
+	}
+}

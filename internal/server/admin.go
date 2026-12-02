@@ -78,6 +78,8 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/settings", a.auth(a.getSettings))
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/audit", a.auth(a.listAudit))
+	mux.Handle("GET /api/public-url", a.auth(a.getPublicURL))
+	mux.Handle("PUT /api/public-url", a.auth(a.putPublicURL))
 	mux.Handle("GET /api/closing", a.auth(a.getClosing))
 	mux.Handle("POST /api/closing", a.auth(a.postClosing))
 	mux.Handle("GET /api/links", a.auth(a.listLinks))

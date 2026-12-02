@@ -198,3 +198,12 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 - Verified in Chrome against the built binary: image, wav, text (HTML shown as text, 256 KiB cut + note), PDF viewer, arrow navigation, Esc,
   html/svg refused. Found and fixed: PDFs were blank because of the global X-Frame-Options. Not checked: Firefox's pdf.js in the dialog.
 - Note: Cloudflare rewrites sw.js's Cache-Control to max-age=14400 (zone browser-cache TTL); browsers still revalidate worker scripts, so updates apply.
+
+## Copy-link fixes (2026-12-01)
+- Admin "Copy link" used the address bar (127.0.0.1) because the only fix was a per-browser localStorage field, which rendered clipped
+  to "…" (a label with .grow's overflow:hidden). Now a server-side setting `public_url` (flag/env `--public-url`/`DROPBRIDGE_PUBLIC_URL`
+  seeds it once; the admin UI edits it; validated to scheme://host[:port]; audited as `public_url`). Without it Copy link warns that the
+  link uses a local address.
+- Customer page: "Copy link" in the header. `/api/me` returns `linkPath` (/s/<token>); the session-start response still does not echo
+  the token (the page keeps what it was opened with). A cookie holder can therefore read the token: it was already enough to act as
+  the link, and password-protected links still need the password for a new session.

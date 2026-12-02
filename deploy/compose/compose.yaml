@@ -17,6 +17,10 @@ services:
       # cloudflared reaches us from the compose network; trust its CF-Connecting-IP header.
       - --trusted-proxies=172.29.0.0/16
     user: "${SHARE_UID:-65532}:${SHARE_GID:-65532}"
+    environment:
+      # The address customers use (your tunnel's hostname); the admin UI builds copied links from it.
+      # Optional: it can also be set in the admin UI, and a value set there wins over this one.
+      DROPBRIDGE_PUBLIC_URL: ${PUBLIC_URL:-}
     volumes:
       - dropbridge-data:/data
       - ${SHARE_DIR:?set SHARE_DIR in .env}:/shares

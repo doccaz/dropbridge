@@ -48,6 +48,7 @@ func main() {
 		proxies    = flag.String("trusted-proxies", env("DROPBRIDGE_TRUSTED_PROXIES", "127.0.0.0/8,::1/128"), "comma-separated CIDRs of reverse proxies / tunnels whose CF-Connecting-IP / X-Forwarded-For is trusted")
 		uploadTTL  = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
 		closeAfter = flag.Duration("close-after", envDuration("DROPBRIDGE_CLOSE_AFTER"), "stop serving customers this long after FIRST start (e.g. 72h); later restarts keep the deadline; change it in the admin UI")
+		publicURL  = flag.String("public-url", env("DROPBRIDGE_PUBLIC_URL", ""), "address customers use, e.g. https://files.example.org; the admin UI builds copied links from it (can be changed there)")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
 	)
@@ -124,6 +125,10 @@ func main() {
 	}
 	if t := gate.ClosesAt(); !t.IsZero() {
 		log.Printf("public side closes at %s", t.Format(time.RFC3339))
+	}
+
+	if err := server.SeedPublicURL(st, *publicURL); err != nil {
+		log.Fatalf("--public-url: %v", err)
 	}
 
 	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})

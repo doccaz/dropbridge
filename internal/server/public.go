@@ -285,8 +285,13 @@ func (p *public) meOf(s *session) meView {
 		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt}
 }
 
+// me is what a returning page (a reload, a new tab) asks for. Unlike the response to starting a session it
+// includes the link's own path, so the page can offer "Copy link" although the address bar no longer shows it.
 func (p *public) me(w http.ResponseWriter, r *http.Request, s *session) {
-	writeJSON(w, http.StatusOK, p.meOf(s))
+	writeJSON(w, http.StatusOK, struct {
+		meView
+		LinkPath string `json:"linkPath"`
+	}{p.meOf(s), "/s/" + url.PathEscape(s.link.Token)})
 }
 
 func (p *public) startSession(w http.ResponseWriter, r *http.Request) {

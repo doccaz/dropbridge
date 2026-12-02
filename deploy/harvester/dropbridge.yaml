@@ -45,6 +45,8 @@ spec:
           image: ghcr.io/doccaz/dropbridge:latest
           # The admin port stays on the pod's loopback (the default): reach it with kubectl port-forward.
           ports: [{ name: public, containerPort: 8080 }]
+          # Optional: the address customers use. The admin UI builds copied links from it (and can change it).
+          # env: [{ name: DROPBRIDGE_PUBLIC_URL, value: "https://files.example.org" }]
           readinessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 30, failureThreshold: 3 }
           resources:

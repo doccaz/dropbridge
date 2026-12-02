@@ -21,6 +21,7 @@
 
   let cwd = $state('') // current folder (relative)
   let entries = $state([])
+  let linkNote = $state('') // result of "Copy link", shown briefly
   let previewIndex = $state(null) // index into `previewable` while a preview is open
   let listError = $state('')
 
@@ -45,6 +46,7 @@
     try {
       const token = tokenFromPath()
       me = token ? await publicApi('POST', '/api/session', { token, password: pw }) : await publicApi('GET', '/api/me')
+      if (token) me.linkPath = '/s/' + encodeURIComponent(token) // the address bar is cleaned below; keep it for "Copy link"
       if (token) history.replaceState(null, '', '/')
       pool.setLimit(me.parallel)
       phase = 'ready'
@@ -108,6 +110,16 @@
     }
   }
   const zipHref = (p) => '/api/zip' + (p ? '?path=' + encodeURIComponent(p) : '')
+  async function copyLink() {
+    const url = location.origin + me.linkPath
+    try {
+      await navigator.clipboard.writeText(url)
+      linkNote = 'Link copied'
+    } catch {
+      linkNote = url // clipboard blocked (no permission, old browser): show it so it can be selected by hand
+    }
+    setTimeout(() => (linkNote = ''), 4000)
+  }
   const join = (a, b) => (a ? a + '/' + b : b)
   const previewable = $derived(entries.filter((e) => !e.dir && previewKind(e.name)).map((e) => ({ name: e.name, size: e.size, path: join(cwd, e.name) })))
   const openPreview = (e) => (previewIndex = previewable.findIndex((p) => p.name === e.name))
@@ -317,6 +329,7 @@
   <header>
     <img src="/logo.svg" alt="" />
     <h1 class="grow">{me?.label || 'dropbridge'}</h1>
+    {#if me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
     {#if me}<span class="badge">{me.canUpload && me.canDownload ? 'send & receive' : me.canUpload ? 'upload only' : 'download only'}</span>{/if}
   </header>
 

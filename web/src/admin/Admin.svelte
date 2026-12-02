@@ -16,7 +16,8 @@
   let showAudit = $state(false)
   let tick = $state(Date.now())
   setInterval(() => (tick = Date.now()), 1000)
-  let baseUrl = $state(localStorage.getItem('dropbridge.baseUrl') || '')
+  let publicUrl = $state('') // saved on the server
+  let publicInput = $state('')
 
   // folder picker
   let picking = $state(false)
@@ -59,6 +60,8 @@
       globalKbps = s.globalKbps
       globalInput = String(s.globalKbps)
       closing = await api('GET', '/api/closing').catch(() => null)
+      publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
+      publicInput = publicUrl
       if (showAudit) await loadAudit(false)
     })
 
@@ -160,16 +163,28 @@
     await refresh()
   }
 
-  const fullUrl = (l) => (baseUrl.trim().replace(/\/+$/, '') || location.origin.replace(/:\d+$/, ':8080')) + l.path
+  // Links are built from the saved public address; without one the best guess is this machine's customer port,
+  // which only works for people who can reach this machine.
+  const guessed = () => location.origin.replace(/:\d+$/, ':8080')
+  const fullUrl = (l) => (publicUrl || guessed()) + l.path
   async function copy(l) {
+    const url = fullUrl(l)
+    const hint = publicUrl ? '' : ' It uses a local address: set the public address above so customers can open it.'
     try {
-      await navigator.clipboard.writeText(fullUrl(l))
-      notice = 'Link copied to the clipboard.'
+      await navigator.clipboard.writeText(url)
+      notice = 'Link copied to the clipboard.' + hint
     } catch {
-      notice = fullUrl(l)
+      notice = url + hint
     }
   }
-  const saveBase = () => localStorage.setItem('dropbridge.baseUrl', baseUrl.trim())
+  async function savePublicUrl() {
+    const r = await guard(() => api('PUT', '/api/public-url', { url: publicInput }))
+    if (r) {
+      publicUrl = r.url
+      publicInput = r.url
+      notice = r.url ? 'Public address saved.' : 'Public address cleared.'
+    }
+  }
   const expiry = (l) => (l.expiresAt && !l.expiresAt.startsWith('0001') ? new Date(l.expiresAt).toLocaleString() : 'never')
 
   function logout() {
@@ -203,11 +218,14 @@
   {:else}
     <h2>Share links</h2>
     <div class="card">
-      <div class="row">
-        <label class="muted grow">Public address
-          <input type="text" style="width:100%" placeholder="https://files.example.org" bind:value={baseUrl} onchange={saveBase} />
-        </label>
-      </div>
+      <form class="field" onsubmit={(e) => { e.preventDefault(); savePublicUrl() }}>
+        <label for="public-url">Public address</label>
+        <div class="row inline">
+          <input id="public-url" type="text" class="grow" placeholder="https://files.example.org" bind:value={publicInput} autocomplete="off" spellcheck="false" />
+          <button disabled={publicInput.trim() === publicUrl}>Save</button>
+        </div>
+        <p class="muted">{publicUrl ? 'Copied links start with this address.' : 'Where customers reach this server (for example your tunnel’s address). Copied links start with it.'}</p>
+      </form>
       {#each links as l (l.id)}
         <div class="row">
           <div class="grow">
