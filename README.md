@@ -85,3 +85,15 @@ logged once as "previewed" in the activity log.
     cd web && npm test
 
 See [PLAN.md](PLAN.md) for design decisions, Cloudflare limits and the verification log.
+
+## License and credits
+
+dropbridge is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 The dropbridge authors.
+Created by [doccaz](https://github.com/doccaz); the original repository is
+<https://github.com/doccaz/dropbridge>.
+
+If you fork or redistribute it, please keep the [LICENSE](LICENSE) and [NOTICE](NOTICE) files, state your
+changes, and keep a link to the original repository. Third-party components and their licences are listed in
+[NOTICE](NOTICE) and reproduced in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) (regenerate it with
+`python3 tools/licenses.py` after changing dependencies). `dropbridge --version` prints the version, commit and
+project address.

@@ -50,9 +50,16 @@ func main() {
 		closeAfter = flag.Duration("close-after", envDuration("DROPBRIDGE_CLOSE_AFTER"), "stop serving customers this long after FIRST start (e.g. 72h); later restarts keep the deadline; change it in the admin UI")
 		publicURL  = flag.String("public-url", env("DROPBRIDGE_PUBLIC_URL", ""), "address customers use, e.g. https://files.example.org; the admin UI builds copied links from it (can be changed there)")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
+		showVer    = flag.Bool("version", false, "print the version, project address and licence, then exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
 	)
 	flag.Parse()
+
+	if *showVer {
+		commit, built := buildInfo()
+		fmt.Print(versionText(version, commit, built))
+		return
+	}
 
 	if *health {
 		if err := healthcheck(*pubAddr); err != nil {
@@ -170,7 +177,7 @@ func main() {
 	for _, s := range srvs {
 		go func() { errc <- s.ListenAndServe() }()
 	}
-	log.Printf("public on %s, admin on %s, sharing beneath %s", *pubAddr, *admAddr, absParent)
+	log.Printf("dropbridge %s: public on %s, admin on %s, sharing beneath %s", version, *pubAddr, *admAddr, absParent)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
