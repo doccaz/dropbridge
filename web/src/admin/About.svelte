@@ -69,7 +69,7 @@
     <li><a href={(info?.repo ?? 'https://github.com/doccaz/dropbridge') + '/issues'} target="_blank" rel="noopener noreferrer">Report a problem or ask for a feature</a></li>
     <li><a href={(info?.repo ?? 'https://github.com/doccaz/dropbridge') + '/blob/main/LICENSE'} target="_blank" rel="noopener noreferrer">Apache License 2.0</a></li>
   </ul>
-  <p>Created by <strong>doccaz</strong>. If you fork or redistribute dropbridge, keep the LICENSE and NOTICE files and a link to the original repository (Apache License 2.0, section 4), and say what you changed.</p>
+  <p>Created by <strong>Erico Mendonça</strong> (doccaz on GitHub). If you fork or redistribute dropbridge, keep the LICENSE and NOTICE files and a link to the original repository (Apache License 2.0, section 4), and say what you changed.</p>
   <p class="row inline"><button onclick={toggleLicenses} aria-expanded={showLicenses} aria-controls="licenses">{showLicenses ? 'Hide' : 'Show'} open source licences</button><span class="muted">dropbridge is built on the software listed there</span></p>
   {#if showLicenses}
     <pre id="licenses" class="licenses" tabindex="0" aria-label="Open source licences">{licenses || 'Loading…'}</pre>
