@@ -449,7 +449,7 @@
 
     <h2>Bandwidth</h2>
     <div class="card">
-      <div class="row">
+      <div class="row wrap">
         <label class="grow">Server-wide limit for all customers (KiB/s, 0 = unlimited)
           <input type="text" size="8" bind:value={globalInput} />
         </label>

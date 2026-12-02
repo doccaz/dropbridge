@@ -43,6 +43,17 @@ window.uxAudit = function () {
     const r = el.getBoundingClientRect()
     if (r.right > innerWidth + 1 && !el.closest('dialog')) out.clippedChildren.push(short(el) + ' right=' + Math.round(r.right))
   }
+  out.clippedInputs = []
+  for (const el of document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([hidden]),select,textarea')) {
+    if (!visible(el) || el.closest('dialog:not([open])')) continue
+    const r = el.getBoundingClientRect()
+    let why = r.width < 60 && el.type !== 'file' ? 'collapsed to ' + Math.round(r.width) + 'px' : ''
+    for (let a = el.parentElement; a && !why; a = a.parentElement) {
+      const s = getComputedStyle(a)
+      if ((s.overflowX !== 'visible') && a.scrollWidth > a.clientWidth + 1) { const ar = a.getBoundingClientRect(); if (r.right > ar.right + 1) why = 'clipped by ' + a.tagName.toLowerCase() + '.' + String(a.className).split(' ')[0] }
+    }
+    if (why) out.clippedInputs.push(short(el) + ' ' + why)
+  }
   out.barsNoRole = [...document.querySelectorAll('.bar')].filter((b) => visible(b) && b.getAttribute('role') !== 'progressbar').length
   const cap = (k) => { if (out[k].length > 8) { out[k + 'Count'] = out[k].length; out[k] = out[k].slice(0, 8) } }
   ;['lowContrast', 'smallTargets', 'noName', 'truncatedNoTitle', 'clippedChildren'].forEach(cap)

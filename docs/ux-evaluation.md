@@ -70,6 +70,15 @@ This is evidence and a prioritised list only. Nothing here has been fixed; it is
 | 18 | Customer, upload-only links | After the upload finishes and "Clear finished" is pressed, the page keeps no record of what was sent. | design question |
 | 19 | Both | No dark mode and no `prefers-reduced-motion` handling (only a width transition on the bar). | S with the tokens |
 
+### Added after the evaluation
+
+- **Clipped input fields (found by the user, 2026-12-02).** The Bandwidth field in the admin showed only an ellipsis; the same cause had
+  clipped the Public address field and the New link form's Label field. A label with the `grow` class (`overflow: hidden`) swallowed the
+  input inside it. Fixed for every label in a row, and `ux-audit.js` now reports inputs that are clipped by an ancestor or collapsed
+  (`clippedInputs`), checked in every admin state in both schemes at 1000 and 360 px; with the old rule put back, it flags the bug.
+  My first measurement missed it because I looked at the Bandwidth card only for overflow and contrast, not for a field that looked
+  empty: a lesson for the next re-run.
+
 ## Proposed order for the overhaul
 
 1. **Behaviour and layout fixes that do not depend on a new look** (P1 #1–3, then #4, #12, #13). #1 needs a test-first change to
