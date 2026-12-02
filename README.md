@@ -139,6 +139,15 @@ Mounting is a step you take with the generated settings, then restart dropbridge
 systems are slower to list and rename and can stall when the connection drops; see the tab for what to check first when
 uploads fail with "permission denied" (usually the user and group mapping).
 
+**If a network mount hangs.** When the server behind a mount goes away, programs that touch it can block until it returns.
+dropbridge limits the damage: free space is read with a time limit and a short cache, and an upload that cannot be
+checked is let through instead of blocking everyone. To recover on the **host** (not inside the container), detach the dead
+mount with `umount -l /path/to/mount` (a lazy unmount) and mount it again once the server is back, then restart dropbridge.
+dropbridge does not do this itself, on purpose: it would need extra privileges, and while the mount is detached the shared
+path is an empty local folder, so uploads would silently land on the server's own disk and be hidden when the share returns.
+Stop or pause the links that use the share first. For shares that mostly serve downloads, the NFS options `soft,timeo=100,retrans=3`
+make calls fail after a bounded time instead of waiting forever; the price is that a write can fail in the middle.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota
