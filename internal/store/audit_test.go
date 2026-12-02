@@ -68,3 +68,26 @@ func TestAuditLimitsFieldLength(t *testing.T) {
 		t.Fatalf("detail must be capped (customer controlled), got %d", len(all[0].Detail))
 	}
 }
+
+func TestAuditRecordsWhoDidIt(t *testing.T) {
+	s := open(t)
+	if err := s.AddAudit(AuditEvent{Time: time.Unix(1_700_000_000, 0), Event: "file_delete", Actor: "admin", Detail: "docs: a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAudit(AuditEvent{Time: time.Unix(1_700_000_001, 0), Event: "download", IP: "203.0.113.7"}); err != nil { // a customer: no actor
+		t.Fatal(err)
+	}
+	got, _ := s.ListAudit(0, 10)
+	if got[1].Actor != "admin" || got[0].Actor != "" {
+		t.Fatalf("actors: %+v", got)
+	}
+	long := make([]byte, 300)
+	for i := range long {
+		long[i] = 'x'
+	}
+	s.AddAudit(AuditEvent{Time: time.Now(), Event: "x", Actor: string(long)})
+	got, _ = s.ListAudit(0, 1)
+	if len(got[0].Actor) > 64 {
+		t.Fatalf("an actor name is not free text: %d bytes stored", len(got[0].Actor))
+	}
+}

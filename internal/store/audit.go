@@ -15,6 +15,7 @@ type AuditEvent struct {
 	Event  string    `json:"event"`
 	Detail string    `json:"detail"`
 	Bytes  int64     `json:"bytes"`
+	Actor  string    `json:"actor"` // who did it: "admin" today; empty for customers and the system
 }
 
 const maxAuditDetail = 512 // detail often holds customer-supplied file names
@@ -26,8 +27,11 @@ func (s *Store) AddAudit(e AuditEvent) error {
 	if len(e.IP) > 64 {
 		e.IP = e.IP[:64]
 	}
-	_, err := s.db.Exec(`INSERT INTO audit (ts, link_id, ip, event, detail, bytes) VALUES (?,?,?,?,?,?)`,
-		e.Time.Unix(), e.LinkID, e.IP, e.Event, e.Detail, e.Bytes)
+	if len(e.Actor) > 64 {
+		e.Actor = e.Actor[:64]
+	}
+	_, err := s.db.Exec(`INSERT INTO audit (ts, link_id, ip, event, detail, bytes, actor) VALUES (?,?,?,?,?,?,?)`,
+		e.Time.Unix(), e.LinkID, e.IP, e.Event, e.Detail, e.Bytes, strings.ToValidUTF8(e.Actor, ""))
 	return err
 }
 
@@ -36,7 +40,7 @@ func (s *Store) ListAudit(before int64, limit int) ([]AuditEvent, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	q := `SELECT id, ts, link_id, ip, event, detail, bytes FROM audit `
+	q := `SELECT id, ts, link_id, ip, event, detail, bytes, actor FROM audit `
 	args := []any{}
 	if before > 0 {
 		q += `WHERE id < ? `
@@ -51,7 +55,7 @@ func (s *Store) ListAudit(before int64, limit int) ([]AuditEvent, error) {
 	for rows.Next() {
 		var e AuditEvent
 		var ts int64
-		if err := rows.Scan(&e.ID, &ts, &e.LinkID, &e.IP, &e.Event, &e.Detail, &e.Bytes); err != nil {
+		if err := rows.Scan(&e.ID, &ts, &e.LinkID, &e.IP, &e.Event, &e.Detail, &e.Bytes, &e.Actor); err != nil {
 			return nil, err
 		}
 		e.Time = time.Unix(ts, 0).UTC()

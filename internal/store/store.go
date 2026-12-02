@@ -86,6 +86,20 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		UNIQUE (link_id, rel_path)
 	);`,
+	// v5: who did it (audit) and what the administrator deleted. A trash row keeps the share's path, not its id, and
+	// has no foreign key: removing a share from the list must not lose track of what was deleted from it.
+	`ALTER TABLE audit ADD COLUMN actor TEXT NOT NULL DEFAULT '';
+	CREATE TABLE trash (
+		id         TEXT PRIMARY KEY,
+		root_path  TEXT NOT NULL,
+		orig_path  TEXT NOT NULL,
+		name       TEXT NOT NULL,
+		is_dir     INTEGER NOT NULL DEFAULT 0,
+		size       INTEGER NOT NULL DEFAULT 0,
+		actor      TEXT NOT NULL DEFAULT '',
+		deleted_at INTEGER NOT NULL
+	);
+	CREATE INDEX trash_root ON trash(root_path, deleted_at);`,
 }
 
 func Open(path string) (*Store, error) {
