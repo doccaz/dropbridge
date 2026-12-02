@@ -18,6 +18,8 @@ services:
       - --trusted-proxies=172.29.0.0/16
     user: "${SHARE_UID:-65532}:${SHARE_GID:-65532}"
     environment:
+      # To reach the admin through the tunnel (behind Cloudflare Access, see the README), name it here:
+      # DROPBRIDGE_ADMIN_HOSTS: admin.example.org
       # The address customers use (your tunnel's hostname); the admin UI builds copied links from it.
       # Optional: it can also be set in the admin UI, and a value set there wins over this one.
       DROPBRIDGE_PUBLIC_URL: ${PUBLIC_URL:-}

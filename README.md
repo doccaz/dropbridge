@@ -56,6 +56,26 @@ The admin token is printed once on first start (`--reset-admin-token` issues a n
 In every case, point the tunnel's public hostname at the app's public port (`http://dropbridge:8080` in compose,
 `http://localhost:8080` in the pod).
 
+## The admin page through the tunnel (optional)
+
+The admin page is meant for loopback. To reach it from anywhere, put it behind **Cloudflare Access** first: the admin can
+delete files, so the admin token alone should not be what stands between it and the internet.
+
+1. In the Zero Trust dashboard: **Access > Applications > Add an application > Self-hosted**. Application domain
+   `admin.example.org`, and one policy: **Allow**, include your email address (a one-time code is enough; the Free plan
+   covers up to 50 users). Create it **before** the next steps.
+2. Route the tunnel to the admin port. With a token-managed tunnel (the compose file in this repo), add a second public
+   hostname in the tunnel's settings: `admin.example.org` to `http://dropbridge:8081`. With a `config.yml`, add
+   `- hostname: admin.example.org` and `service: http://dropbridge:8081` before the catch-all rule.
+3. Tell dropbridge the name, which its Host check otherwise refuses: `DROPBRIDGE_ADMIN_HOSTS=admin.example.org` (or
+   `--admin-hosts`), and restart it.
+4. Create the DNS record last (`cloudflared tunnel route dns <tunnel> admin.example.org`, or from the dashboard), so there
+   is never a moment when the page is reachable without Access.
+
+You then sign in twice: Cloudflare asks for your email code, and the page asks for the admin token. The public hostname
+never reaches the admin listener, whatever is misconfigured: the admin checks the `Host` header and answers 403 to any
+name that is not on its list.
+
 ## Configuration
 
 | Flag | Environment | Default |

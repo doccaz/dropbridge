@@ -14,6 +14,38 @@ not built, so that it is not lost. Nothing here is promised.
 | **A real-device pass**: a screen reader, a phone, Safari | Automated checks cover roles, names, contrast and target sizes, not how it feels | S, manual |
 | **A built-in SMB client** (no OS mount) | Only if connecting to a Windows file server with nothing mounted becomes essential; see option B below | L |
 
+## More ideas (2026-12-02)
+
+Grouped by what they would change in practice. Size: S under a day, M a few days, L a week or more.
+
+**Running it safely**
+| Idea | Why | Size |
+|---|---|---|
+| **Disk-space guard**: refuse an upload that would leave less than a set margin free, and show free space on the admin page | A full disk is the commonest way a temporary server fails, and it fails for every customer at once | S |
+| **Notifications**: a webhook (and so ntfy, Slack, Teams, Telegram) when something is uploaded, a link is first opened or a quota fills | The sender should not have to watch the activity log | S–M |
+| **Prometheus metrics** on the admin listener: bytes, active transfers, errors, links by state | Useful on Kubernetes and for alerting on the guard above | S |
+| **Retention**: delete uploads after N days; drop client IP addresses from the log after N days | Temporary should mean temporary, and it helps with LGPD and GDPR | M |
+| **Virus scanning hook**: hand uploads to a `clamd` socket before they are visible to download-capable links | Customers upload files that other customers or staff then open | M |
+
+**Making links more useful**
+| Idea | Why | Size |
+|---|---|---|
+| **Message and instructions per link** ("Upload the logs here, named by date") and a ready-to-send text with the link, expiry and password | Customers get it right the first time | S |
+| **Allowed file types and a size limit per file** on a link | Keeps executables and surprises out of a drop box | S |
+| **Download and use limits** (max downloads, one-time links) and **per-link IP allow-lists** from `CF-Connecting-IP` | For customers with fixed egress addresses, and for secrets that should be fetched once | S–M |
+| **Create similar** (duplicate a link) and one-click expiry choices | Most links are variations of the last one | S |
+| **Direct download links** per file: signed, time-limited, cookie-free, so a headless server can `curl -C -` or `aria2c` them | The real-world need behind "download 20 GB onto a server over SSH" | M |
+| **Multi-select download as a ZIP** on the customer page | Today only a whole folder can be zipped | S |
+| **Upload receipts and a checksum manifest** for both directions (`SHA256SUMS`) | Proof of what arrived intact, for both sides | S–M |
+
+**For the sender**
+| Idea | Why | Size |
+|---|---|---|
+| **Activity log filters and CSV export** (by link, event, date) | The log is there; finding things in it is the weak part | S |
+| **Export and import the configuration** (shares, links, settings) | Moving to another host, or rebuilding after a mishap | M |
+| **A connection test for the customer** (throughput, whether the chunk size gets through their proxy) | Turns "it is slow" into numbers you can act on | M |
+| **Portuguese (pt-BR) interface**, with the strings kept in one place per page | Many customers will prefer it | M |
+
 ## Network shares (SMB, NFS) from the admin page
 
 The wish: add or point to a network file share from the admin page, with few dependencies. What is possible depends on

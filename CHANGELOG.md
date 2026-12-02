@@ -3,7 +3,7 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-02
 
 ### Added
 - **Network shares tab** in the admin: lists the NFS, SMB and other network file systems mounted where dropbridge can see
@@ -11,6 +11,14 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
   generates the settings that mount a new NFS or SMB share for Docker Compose, Kubernetes and a Linux host. dropbridge
   itself mounts nothing and stores no network credentials.
 - `GET /api/network-shares` (admin).
+
+### Fixed
+- **PDF preview on phones.** Chrome on Android has no built-in PDF viewer, so the preview dialog showed an empty "content is
+  blocked" box. Where the browser says it cannot show PDFs inline, the dialog now offers "Open the PDF" and "Download".
+- **The preview's file name** has its own line on a phone instead of being cut to one letter.
+- Docs: how to reach the admin page through the tunnel safely, behind Cloudflare Access (README).
+- Docs: the roadmap keeps the ideas and the design note on network shares; the README has a front page with screenshots; a
+  security policy and a contributing guide.
 
 ## [0.2.0] - 2026-12-02
 
