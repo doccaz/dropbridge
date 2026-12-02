@@ -8,7 +8,7 @@
   import { homeUrl } from '../lib/site.js'
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
-  import { fmtBytes, fmtRate, fmtEta, fmtPct } from '../lib/format.js'
+  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf } from '../lib/format.js'
 
   let phase = $state('loading') // loading | password | ready | closed
   // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
@@ -330,7 +330,7 @@
     <img src="/logo.svg" alt="" />
     <h1 class="grow">{me?.label || 'dropbridge'}</h1>
     {#if me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
-    {#if me}<span class="badge">{me.canUpload && me.canDownload ? 'send & receive' : me.canUpload ? 'upload only' : 'download only'}</span>{/if}
+    {#if me}<span class="badge">{modeLabel(modeOf(me))}</span>{/if}
   </header>
 
   {#if phase === 'loading'}

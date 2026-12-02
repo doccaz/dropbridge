@@ -32,3 +32,5 @@ export function fmtPct(done, total) {
 const MODES = { both: 'Upload and download', upload: 'Upload only', download: 'Download only' }
 /** What a link's mode lets the customer do, in words. */
 export const modeLabel = (m) => MODES[m] ?? m
+/** The mode name for what a link allows (the customer page is told the permissions, not the mode). */
+export const modeOf = ({ canUpload, canDownload }) => (canUpload && canDownload ? 'both' : canUpload ? 'upload' : 'download')

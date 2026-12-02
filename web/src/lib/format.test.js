@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -40,10 +40,16 @@ describe('format', () => {
 })
 
 describe('modeLabel', () => {
-  it('names a link mode the way the form and the customer page do', () => {
+  it('names a link mode the way the new-link form does', () => {
     expect(modeLabel('both')).toBe('Upload and download')
     expect(modeLabel('upload')).toBe('Upload only')
     expect(modeLabel('download')).toBe('Download only')
+  })
+  it('gives the customer page the same words the admin sees for the same link', () => {
+    // the customer page knows only what the link allows, not the mode name
+    expect(modeLabel(modeOf({ canUpload: true, canDownload: true }))).toBe(modeLabel('both'))
+    expect(modeLabel(modeOf({ canUpload: true, canDownload: false }))).toBe(modeLabel('upload'))
+    expect(modeLabel(modeOf({ canUpload: false, canDownload: true }))).toBe(modeLabel('download'))
   })
   it('shows an unknown mode as it is rather than hiding it', () => {
     expect(modeLabel('future')).toBe('future')
