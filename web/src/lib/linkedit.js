@@ -65,3 +65,33 @@ export function editBody(link, s) {
   if (Number(s.maxFileMiB ?? 0) !== fileMiB) (body.maxFileMiB = Number(s.maxFileMiB)), changed.push('file size limit')
   return { body, changed, signsOut }
 }
+
+/** The new-link form, filled in from an existing link ("create similar"). The password cannot be copied (only a hash is stored). */
+export function similarState(link, root) {
+  const created = Date.parse(link.created)
+  const ends = noExpiry(link) ? NaN : Date.parse(link.expiresAt)
+  const hours = Number.isFinite(created) && Number.isFinite(ends) ? Math.min(24 * 365, Math.max(1, Math.ceil((ends - created) / 3_600_000))) : 0
+  return {
+    rootId: link.rootId,
+    rootName: root?.name ?? '',
+    readOnly: !!root?.readOnly,
+    label: link.label,
+    subpath: link.subpath || '',
+    mode: link.mode,
+    password: '',
+    expiresHours: hours,
+    maxMiB: Math.round((link.maxBytes || 0) / MiB),
+    rateKbps: link.rateKbps || 0,
+    message: link.message || '',
+    types: (link.allowedTypes || '').split(',').filter(Boolean).join(', '),
+    maxFileMiB: Math.round((link.maxFileBytes || 0) / MiB),
+    needPassword: !!link.hasPassword, // the original was protected: the copy must say what it wants
+    noPassword: false,
+    from: link.label,
+  }
+}
+
+/** An error when a copy of a protected link would silently be public: a password, or an explicit "none", is required. */
+export function similarError(f) {
+  return f.needPassword && !f.password && !f.noPassword ? t('adm.similarPwRequired') : ''
+}

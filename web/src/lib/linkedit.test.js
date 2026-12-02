@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { editState, editBody } from './linkedit.js'
+import { editState, editBody, similarState, similarError } from './linkedit.js'
 
 const link = { id: 7, label: 'ACME', mode: 'both', hasPassword: false, expiresAt: '2026-12-05T10:00:00Z', maxBytes: 5 * 1024 * 1024, rateKbps: 512 }
 const root = { readOnly: false }
@@ -80,5 +80,38 @@ describe('link rules in the edit form', () => {
     expect(editBody(link, { ...editState(link, root), message: 'x'.repeat(2001) }).error).toBeTruthy()
     expect(editBody(link, { ...editState(link, root), message: 'é'.repeat(2000) }).error).toBeFalsy() // counted in characters, as the server does
     for (const bad of ['-1', 'abc', '1.5', '99999999999']) expect(editBody(link, { ...editState(link, root), maxFileMiB: bad }).error, bad).toBeTruthy()
+  })
+})
+
+describe('similarState: a new link made from an old one', () => {
+  const MiB = 1024 * 1024
+  const old = { id: 3, label: 'ACME logs', rootId: 7, subpath: 'incoming', mode: 'upload', hasPassword: false, created: '2026-12-01T10:00:00Z', expiresAt: '2026-12-04T10:00:00Z',
+    maxBytes: 20 * MiB, rateKbps: 512, message: 'Name files by date.', allowedTypes: '.log,.zip', maxFileBytes: 5 * MiB }
+  const root = { id: 7, name: 'Up', readOnly: false }
+  it('copies everything that can be copied', () => {
+    const f = similarState(old, root)
+    expect(f).toMatchObject({ rootId: 7, rootName: 'Up', readOnly: false, label: 'ACME logs', subpath: 'incoming', mode: 'upload', maxMiB: 20, rateKbps: 512,
+      message: 'Name files by date.', types: '.log, .zip', maxFileMiB: 5, password: '' })
+  })
+  it('keeps the original lifetime, not the original end date (which is probably in the past)', () => {
+    expect(similarState(old, root).expiresHours).toBe(72)
+    expect(similarState({ ...old, expiresAt: '0001-01-01T00:00:00Z' }, root).expiresHours).toBe(0)
+    expect(similarState({ ...old, expiresAt: '2026-12-01T10:20:00Z' }, root).expiresHours).toBe(1) // never rounds down to "no expiry"
+    expect(similarState({ ...old, expiresAt: '2036-12-01T10:00:00Z' }, root).expiresHours).toBe(8760)
+  })
+  it('gives a download-only link no upload rules to carry', () => {
+    const f = similarState({ ...old, mode: 'download' }, root)
+    expect(f.mode).toBe('download')
+  })
+  it('never lets a copy of a protected link become a public one by accident', () => {
+    const f = similarState({ ...old, hasPassword: true }, root)
+    expect(f.needPassword).toBe(true)
+    expect(similarError(f)).toBeTruthy() // nothing typed, nothing confirmed
+    expect(similarError({ ...f, password: 'x' })).toBeFalsy()
+    expect(similarError({ ...f, noPassword: true })).toBeFalsy()
+    expect(similarError(similarState(old, root))).toBeFalsy() // an unprotected original needs no decision
+  })
+  it('copes with a link whose folder is read-only', () => {
+    expect(similarState({ ...old, mode: 'download' }, { ...root, readOnly: true }).readOnly).toBe(true)
   })
 })

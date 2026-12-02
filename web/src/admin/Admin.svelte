@@ -10,7 +10,7 @@
   import Theme from '../lib/Theme.svelte'
   import Lang from '../lib/Lang.svelte'
   import { t } from '../lib/i18n.svelte.js'
-  import { editState, editBody } from '../lib/linkedit.js'
+  import { editState, editBody, similarState, similarError } from '../lib/linkedit.js'
   import { normalizeTypes } from '../lib/linkrules.js'
   import { invitationText } from '../lib/invitation.js'
 
@@ -210,8 +210,19 @@
       password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0, message: '', types: '', maxFileMiB: 0 }
   }
 
+  function similarForm(l) {
+    edit = null
+    form = similarState(l, roots.find((r) => r.id === l.rootId))
+    setTimeout(() => document.getElementById('new-link-h')?.scrollIntoView({ block: 'start' }), 0)
+  }
+
   async function createLink() {
     const f = form
+    const pwProblem = similarError(f)
+    if (pwProblem) {
+      error = pwProblem
+      return
+    }
     const types = normalizeTypes(f.types)
     if (types.error) {
       error = types.error
@@ -402,8 +413,9 @@
               {#if l.rateKbps} · {fmtBytes(l.rateKbps * 1024)}/s{/if}
               {#if l.maxBytes} · {t('adm.quotaShort', { used: fmtBytes(l.usedBytes), max: fmtBytes(l.maxBytes) })}{/if}</div>
           </div>
+          <div class="actions">
+            <button onclick={() => similarForm(l)} aria-label={t('adm.similarAria', { label: labelOf(l) })}>{t('adm.similar')}</button>
           {#if l.state === 'active' || l.state === 'expired'}
-            <div class="actions">
             {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={t('adm.copyAria', { label: labelOf(l) })}>{copiedId === l.id ? t('common.copied') : t('adm.copyLink')}</button>
             <button onclick={() => copyInvitation(l)} aria-label={t('inv.copyAria', { label: labelOf(l) })}>{t('inv.copy')}</button>{/if}
             <button onclick={() => openEdit(l)} aria-label={t('adm.editAria', { label: labelOf(l) })}>{t('adm.edit')}</button>
@@ -413,8 +425,8 @@
             {:else}
               <button class="danger" onclick={() => (confirming = 'link:' + l.id)} aria-label={t('adm.revokeAria', { label: labelOf(l) })}>{t('adm.revoke')}</button>
             {/if}
-            </div>
           {/if}
+          </div>
         </div>
         {#if invite?.id === l.id}
           <div class="invite" role="group" aria-label={t('inv.title')}>
@@ -517,7 +529,8 @@
     </div>
 
     {#if form}
-      <h2>{t('adm.newLinkFor', { name: form.rootName })}</h2>
+      <h2 id="new-link-h">{t('adm.newLinkFor', { name: form.rootName })}</h2>
+      {#if form.from !== undefined}<p class="muted">{t('adm.similarNote', { label: form.from || t('adm.noLabel') })}</p>{/if}
       <form class="card" onsubmit={(e) => { e.preventDefault(); createLink() }}>
         <div class="row"><label class="grow">{t('adm.label')} <input type="text" bind:value={form.label} maxlength="100" placeholder={t('adm.labelPlaceholder')} />
             <span class="muted">{t('adm.labelHelpNew')}</span></label></div>
@@ -535,6 +548,12 @@
           <label>{t('adm.password')} <input type="password" bind:value={form.password} autocomplete="new-password" placeholder={t('adm.optional')} /></label>
           <label>{t('adm.expiresAfter')} <input type="text" size="5" bind:value={form.expiresHours} /></label>
         </div>
+        {#if form.needPassword}
+          <div class="notice" role="note">
+            <p>{t('adm.similarPw')}</p>
+            <label class="check"><input type="checkbox" bind:checked={form.noPassword} /> {t('adm.similarNoPw')}</label>
+          </div>
+        {/if}
         <div class="row">
           <label>{t('adm.quota')} <input type="text" size="6" bind:value={form.maxMiB} /></label>
           <label>{t('adm.speed')} <input type="text" size="6" bind:value={form.rateKbps} /></label>

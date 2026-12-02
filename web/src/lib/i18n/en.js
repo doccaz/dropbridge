@@ -521,4 +521,12 @@ export default {
   'inv.quota': 'Total you can upload: {size}',
   'inv.password': 'The link is protected by a password. I will send it to you separately.',
   'inv.note': 'Instructions:',
+
+  // ---- create similar ---------------------------------------------------------------------------------------------
+  'adm.similar': 'Create similar',
+  'adm.similarAria': 'Create a new link like {label}',
+  'adm.similarNote': 'Copied from “{label}”. Check the settings, then create the link.',
+  'adm.similarPw': 'The original link has a password, which cannot be copied.',
+  'adm.similarNoPw': 'Create the new link without a password',
+  'adm.similarPwRequired': 'Enter a password for the new link, or confirm that it should have none.',
 }

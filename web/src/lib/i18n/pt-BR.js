@@ -521,4 +521,12 @@ export default {
   'inv.quota': 'Total que você pode enviar: {size}',
   'inv.password': 'O link é protegido por senha. Vou enviá-la separadamente.',
   'inv.note': 'Instruções:',
+
+  // ---- criar semelhante -------------------------------------------------------------------------------------------
+  'adm.similar': 'Criar semelhante',
+  'adm.similarAria': 'Criar um novo link como {label}',
+  'adm.similarNote': 'Copiado de “{label}”. Confira as configurações e depois crie o link.',
+  'adm.similarPw': 'O link original tem senha, e ela não pode ser copiada.',
+  'adm.similarNoPw': 'Criar o novo link sem senha',
+  'adm.similarPwRequired': 'Digite uma senha para o novo link ou confirme que ele não deve ter senha.',
 }
