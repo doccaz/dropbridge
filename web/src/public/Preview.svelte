@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte'
-  import { previewKind, previewHref, TEXT_PREVIEW_BYTES } from '../lib/preview.js'
+  import { previewKind, previewHref, TEXT_PREVIEW_BYTES, canShowPdfInline } from '../lib/preview.js'
   import { fmtBytes } from '../lib/format.js'
 
   // items: previewable files in the current folder [{name, size, path}], index: which one is open
@@ -77,6 +77,14 @@
         {#key src}<!-- svelte-ignore a11y_media_has_caption --><video {src} controls preload="metadata" onerror={() => (failed = true)}></video>{/key}
       {:else if kind === 'audio'}
         {#key src}<audio {src} controls preload="metadata" onerror={() => (failed = true)}></audio>{/key}
+      {:else if kind === 'pdf' && !canShowPdfInline()}
+        <div class="nopdf">
+          <p>This browser can't show a PDF inside the page.</p>
+          <p class="row inline">
+            <a class="btn" href={src} target="_blank" rel="noopener noreferrer">Open the PDF</a>
+            <button onclick={() => ondownload(item)}>Download</button>
+          </p>
+        </div>
       {:else if kind === 'pdf'}
         {#key src}<iframe {src} title={item.name}></iframe>{/key}
       {:else if kind === 'text'}

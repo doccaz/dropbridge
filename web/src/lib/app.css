@@ -199,3 +199,12 @@ form.edit select { max-width: 100% }
   .files .row > .name { flex: 1 1 calc(100% - 2rem) }
   .files .row > button.dir { white-space: normal; overflow-wrap: anywhere }
 }
+
+dialog.preview .nopdf { text-align: center; padding: var(--s-5); color: var(--fg) }
+dialog.preview .nopdf .row { justify-content: center; border-bottom: 0 }
+
+/* on a phone the preview's file name gets the whole first line, and the controls wrap beneath it */
+@media (max-width: 520px) {
+  dialog.preview header { flex-wrap: wrap; row-gap: var(--s-2) }
+  dialog.preview header > .grow { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip }
+}

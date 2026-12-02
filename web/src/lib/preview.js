@@ -18,3 +18,7 @@ export function previewKind(name) {
 
 export const previewHref = (path) => `/api/preview?path=${encodeURIComponent(path)}`
 export const TEXT_PREVIEW_BYTES = 256 * 1024
+
+/** Whether a PDF can be shown in a frame. Browsers without a built-in PDF viewer (Chrome on Android) report
+ * pdfViewerEnabled === false and would show an empty "blocked" box, so the dialog offers Open and Download instead. */
+export const canShowPdfInline = (nav = typeof navigator !== 'undefined' ? navigator : undefined) => nav?.pdfViewerEnabled !== false

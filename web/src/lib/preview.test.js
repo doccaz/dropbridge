@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { previewKind, previewHref, PREVIEW_EXT } from './preview.js'
+import { previewKind, previewHref, PREVIEW_EXT, canShowPdfInline } from './preview.js'
 
 describe('previewKind', () => {
   it('classifies by extension, case-insensitively, using the last extension only', () => {
@@ -23,5 +23,16 @@ describe('previewKind', () => {
     const server = new Set([...go.matchAll(/"(\.[a-z0-9]+)":/g)].map((m) => m[1]))
     expect(server.size).toBeGreaterThan(10)
     for (const ext of PREVIEW_EXT) expect(server, ext).toContain(ext)
+  })
+})
+
+describe('canShowPdfInline', () => {
+  it('is false only when the browser says it has no PDF viewer (Chrome on Android, some embedded browsers)', () => {
+    expect(canShowPdfInline({ pdfViewerEnabled: false })).toBe(false)
+  })
+  it('tries the viewer when the browser has one or does not say', () => {
+    expect(canShowPdfInline({ pdfViewerEnabled: true })).toBe(true)
+    expect(canShowPdfInline({})).toBe(true) // older browsers: try it, the Download button is still there
+    expect(canShowPdfInline(undefined)).toBe(true)
   })
 })
