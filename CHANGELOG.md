@@ -3,7 +3,7 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-02
 
 ### Added
 - Disk guard: an upload that would leave less than `--min-free-mb` (default 1024 MiB, 0 switches it off) free is refused
