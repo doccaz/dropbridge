@@ -10,16 +10,17 @@
   import Preview from './Preview.svelte'
   import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
+  import Lang from '../lib/Lang.svelte'
+  import { t } from '../lib/i18n.svelte.js'
+  import { errorText, enterFailure } from '../lib/errors.js'
   import { PROJECT_URL } from '../lib/project.js'
   import FileIcon from './FileIcon.svelte'
   import { transferVerb, progressOf, announcements } from '../lib/transfers.js'
   import { fileKind, viewEntries } from '../lib/filelist.js'
 
   let phase = $state('loading') // loading | password | ready | closed
-  // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
-  const UNAVAILABLE = 'This link is not available. The address may be incomplete, or the link may have expired or been withdrawn.'
   const home = typeof location !== 'undefined' ? homeUrl(location.hostname, location.protocol) : ''
-  let message = $state('')
+  let message = $state('') // a catalog key, so it is translated again if the language is switched
   let me = $state(null)
   let password = $state('')
   let busy = $state(false)
@@ -70,29 +71,9 @@
   }
 
   function handleEnterError(e) {
-    const s = e instanceof ApiError ? e.status : 0
-    if (s === 401 && tokenFromPath()) {
-      phase = 'password'
-      message = password ? 'Wrong password.' : ''
-    } else if (s === 401) {
-      phase = 'closed'
-      message = ''
-    } else if (s === 404) {
-      phase = 'closed'
-      message = UNAVAILABLE
-    } else if (s === 410) {
-      phase = 'closed'
-      message = UNAVAILABLE
-    } else if (s === 503) {
-      phase = 'closed'
-      message = 'This share has been closed by the sender. Ask them to reopen it if you still need it.'
-    } else if (s === 429) {
-      phase = 'password'
-      message = 'Too many attempts. Please wait a few minutes and try again.'
-    } else {
-      phase = 'closed'
-      message = 'Could not reach the server. Check your connection and reload.'
-    }
+    const r = enterFailure(e instanceof ApiError ? e.status : 0, { hasToken: !!tokenFromPath(), triedPassword: !!password })
+    phase = r.phase
+    message = r.message
   }
 
   // heads-up when the server is about to stop serving
@@ -115,7 +96,7 @@
       cwd = path
       query = ''
     } catch (e) {
-      listError = e.message || 'Could not list this folder.'
+      listError = errorText(e) || t('pub.listFailed')
       if (e.status === 401 || e.status === 410) sessionEnded()
     }
   }
@@ -124,7 +105,7 @@
     const url = location.origin + me.linkPath
     try {
       await navigator.clipboard.writeText(url)
-      linkNote = 'Link copied'
+      linkNote = 'pub.linkCopied'
     } catch {
       linkNote = url // clipboard blocked (no permission, old browser): show it so it can be selected by hand
     }
@@ -157,7 +138,7 @@
 
   function sessionEnded() {
     phase = 'closed'
-    message = 'Your session ended. Open your link again to continue.'
+    message = 'pub.sessionEnded'
   }
 
   // ---- transfers ---------------------------------------------------------------
@@ -172,7 +153,7 @@
         if (!l) return t
         if (l.kind === 'up') {
           const u = l.job
-          return { ...t, state: u.state, done: u.bytesDone, sent: u.bytesSent, speed: u.speed, eta: u.eta, error: u.error?.message || '', final: u.finalName, sessionLost: u.sessionLost }
+          return { ...t, state: u.state, done: u.bytesDone, sent: u.bytesSent, speed: u.speed, eta: u.eta, error: u.error ? errorText(u.error) : '', final: u.finalName, sessionLost: u.sessionLost }
         }
         return { ...t, ...l.view }
       })
@@ -250,7 +231,7 @@
         if (m.state === 'done') rec.view = { ...rec.view, state: 'done', done: e.size }
         else if (m.state === 'canceled') rec.view = { ...rec.view, state: 'canceled' }
         else if (m.state === 'error') {
-          rec.view = { ...rec.view, state: 'error', error: m.error || 'Download failed' }
+          rec.view = { ...rec.view, state: 'error', error: m.error || t('err.downloadFailed') }
           if (m.status === 401 || m.status === 410) sessionEnded()
         } else rec.view = { ...rec.view, done: m.done, eta: rec.view.speed > 0 ? (e.size - m.done) / rec.view.speed : Infinity }
         sync()
@@ -301,7 +282,7 @@
       rec.view = { ...rec.view, state: 'done', done: e.size }
     } catch (err) {
       await w.abort().catch(() => {})
-      rec.view = { ...rec.view, state: err?.name === 'AbortError' ? 'canceled' : 'error', error: err?.message || 'Download failed' }
+      rec.view = { ...rec.view, state: err?.name === 'AbortError' ? 'canceled' : 'error', error: errorText(err) }
       if (err?.status === 401 || err?.status === 410) sessionEnded()
     }
     sync()
@@ -342,7 +323,7 @@
   setInterval(() => (nowTick = Date.now()), 30_000)
   const expiryText = $derived(me ? fmtExpiry(me.expiresAt, nowTick) : '')
   $effect(() => {
-    document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : phase === 'password' ? 'Password required · dropbridge' : 'dropbridge'
+    document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : phase === 'password' ? t('pub.passwordTitle') : 'dropbridge'
   })
   let trayH = $state(0)
   let trayOpen = $state(true)
@@ -352,6 +333,7 @@
     if (transfers.length > seenTransfers) trayOpen = true // a new transfer opens a collapsed tray
     seenTransfers = transfers.length
   })
+  const traySummary = $derived(active.length ? (pausedCount ? t('pub.inProgressPaused', { n: active.length, paused: pausedCount }) : t('pub.inProgress', { n: active.length })) : t('pub.transfers'))
   const barClass = (t) => ({ done: 'done', error: 'err', paused: 'paused' })[t.state] || ''
 </script>
 
@@ -363,71 +345,71 @@
       <h1>{phase === 'ready' && me?.label ? me.label : 'dropbridge'}</h1>
       {#if phase === 'ready' && me}<div class="muted">{expiryText}</div>{/if}
     </div>
-    {#if phase === 'ready' && me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
+    {#if phase === 'ready' && me?.linkPath}<button class="icon" onclick={copyLink} title={t('pub.copyLinkTitle')}>{t('pub.copyLink')}</button>{#if linkNote}<span class="muted" role="status">{linkNote.startsWith('pub.') ? t(linkNote) : linkNote}</span>{/if}{/if}
     {#if phase === 'ready' && me}<span class="badge">{modeLabel(modeOf(me))}</span>{/if}
+    <Lang />
     <Theme />
   </header>
 
   {#if phase === 'loading'}
-    <p class="muted">Connecting…</p>
+    <p class="muted">{t('pub.connecting')}</p>
   {:else if phase === 'closed'}
     <div class="card neutral">
-      <h2>Private file exchange</h2>
-      {#if message}<p role="alert"><strong>{message}</strong></p>{/if}
-      <p>Files on this service are shared by invitation link only. If you were sent a link, open it exactly as you received it,
-        or ask the sender for a new one.</p>
-      {#if home}<p class="muted">More about this service: <a href={home}>{home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>{/if}
+      <h2>{t('pub.closedTitle')}</h2>
+      {#if message}<p role="alert"><strong>{t(message)}</strong></p>{/if}
+      <p>{t('pub.closedBody')}</p>
+      {#if home}<p class="muted">{t('pub.moreAbout')} <a href={home}>{home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>{/if}
     </div>
   {:else if phase === 'password'}
     <form class="card" onsubmit={(e) => { e.preventDefault(); enter(password) }}>
-      <p>This link is protected. Enter the password you were given.</p>
-      {#if message}<p class="err" role="alert">{message}</p>{/if}
+      <p>{t('pub.protected')}</p>
+      {#if message}<p class="err" role="alert">{t(message)}</p>{/if}
       <div class="row">
-        <input class="grow" type="password" placeholder="Password" bind:value={password} autocomplete="current-password" />
-        <button class="primary" disabled={busy || !password}>Open</button>
+        <input class="grow" type="password" placeholder={t('pub.password')} aria-label={t('pub.password')} bind:value={password} autocomplete="current-password" />
+        <button class="primary" disabled={busy || !password}>{t('pub.open')}</button>
       </div>
     </form>
   {:else}
     {#if closesIn < 60 * 60 * 1000}
-      <p class="notice" role="status">This share closes in about {Math.max(1, Math.round(closesIn / 60000))} min. Finish your transfers before then.</p>
+      <p class="notice" role="status">{t('pub.closesIn', { n: Math.max(1, Math.round(closesIn / 60000)) })}</p>
     {/if}
     {#if me.canUpload}
-      <div class="drop" class:over role="region" aria-label="Upload files"
+      <div class="drop" class:over role="region" aria-label={t('pub.dropAria')}
         ondragover={(e) => { e.preventDefault(); over = true }} ondragleave={() => (over = false)} ondrop={onDrop}>
-        <p><strong>Drop files or folders here</strong> to upload{cwd ? ` into “${cwd}”` : ''}</p>
+        <p><strong>{t('pub.dropLead')}</strong> {cwd ? t('pub.dropTailInto', { folder: cwd }) : t('pub.dropTail')}</p>
         <p>
-          <button onclick={() => fileInput.click()}>Choose files</button>
-          <button onclick={() => dirInput.click()}>Choose a folder</button>
+          <button onclick={() => fileInput.click()}>{t('pub.chooseFiles')}</button>
+          <button onclick={() => dirInput.click()}>{t('pub.chooseFolder')}</button>
         </p>
         <input bind:this={fileInput} type="file" multiple hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
         <input bind:this={dirInput} type="file" webkitdirectory hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
-        {#if me.maxBytes}<p class="muted">Quota: {fmtBytes(me.usedBytes)} of {fmtBytes(me.maxBytes)} used</p>{/if}
-        {#if me.rateKbps}<p class="muted">Transfers are limited to {fmtBytes(me.rateKbps * 1024)}/s</p>{/if}
+        {#if me.maxBytes}<p class="muted">{t('pub.quota', { used: fmtBytes(me.usedBytes), max: fmtBytes(me.maxBytes) })}</p>{/if}
+        {#if me.rateKbps}<p class="muted">{t('pub.rateLimit', { rate: fmtBytes(me.rateKbps * 1024) + '/s' })}</p>{/if}
       </div>
     {/if}
 
     {#if me.canDownload}
-      <h2>Files</h2>
+      <h2>{t('pub.files')}</h2>
       <div class="card files">
         <div class="crumbs">
-          <button onclick={() => load('')}>Home</button>
+          <button onclick={() => load('')}>{t('pub.home')}</button>
           {#each crumbs as c, i}<span>/</span><button onclick={() => load(crumbPath(i))}>{c}</button>{/each}
-          {#if entries.length}<a class="zip" href={zipHref(cwd)} download title="Download everything in this folder as one ZIP file">Download folder as ZIP</a>{/if}
+          {#if entries.length}<a class="zip" href={zipHref(cwd)} download title={t('pub.zipFolderTitle')}>{t('pub.zipFolder')}</a>{/if}
         </div>
         {#if listError}<p class="err">{listError}</p>{/if}
         {#if entries.length > 6}
           <div class="listtools">
-            <input type="search" class="filter" placeholder="Filter files" aria-label="Filter files in this folder" bind:value={query} autocomplete="off" spellcheck="false" />
-            <label class="sortby">Sort by
+            <input type="search" class="filter" placeholder={t('pub.filter')} aria-label={t('pub.filterAria')} bind:value={query} autocomplete="off" spellcheck="false" />
+            <label class="sortby">{t('pub.sortBy')}
               <select bind:value={sortKey}>
-                <option value="name">Name</option>
-                <option value="modified">Modified</option>
-                <option value="size">Size</option>
+                <option value="name">{t('pub.sortName')}</option>
+                <option value="modified">{t('pub.sortModified')}</option>
+                <option value="size">{t('pub.sortSize')}</option>
               </select>
             </label>
-            <button class="quiet icon" onclick={() => (sortDesc = !sortDesc)} aria-label={sortDesc ? 'Sorted descending; switch to ascending' : 'Sorted ascending; switch to descending'} title={sortDesc ? 'Descending' : 'Ascending'}>{sortDesc ? '↓' : '↑'}</button>
+            <button class="quiet icon" onclick={() => (sortDesc = !sortDesc)} aria-label={sortDesc ? t('pub.sortDescAria') : t('pub.sortAscAria')} title={sortDesc ? t('pub.sortDesc') : t('pub.sortAsc')}>{sortDesc ? '↓' : '↑'}</button>
           </div>
-          {#if query.trim()}<p class="muted" role="status">Showing {view.shown} of {view.total}</p>{/if}
+          {#if query.trim()}<p class="muted" role="status">{t('pub.showing', { shown: view.shown, total: view.total })}</p>{/if}
         {/if}
         {#each view.items as e (e.name)}
           <div class="row">
@@ -435,22 +417,22 @@
             {#if e.dir}
               <button class="grow dir" title={e.name} onclick={() => load(join(cwd, e.name))}>{e.name}</button>
               <span class="muted date">{fmtDate(e.modified)}</span>
-              <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file" aria-label={`Download ${e.name} as a ZIP file`}>ZIP</a>
+              <a class="zip" href={zipHref(join(cwd, e.name))} download title={t('pub.zipRowTitle')} aria-label={t('pub.zipRowAria', { name: e.name })}>{t('pub.zip')}</a>
             {:else}
               <span class="grow name" title={e.name}>{e.name}</span>
               <span class="muted size">{fmtBytes(e.size)}</span>
               <span class="muted date">{fmtDate(e.modified)}</span>
-              {#if previewKind(e.name)}<button onclick={() => openPreview(e)} aria-label={`Preview ${e.name}`}>Preview</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
-              <button onclick={() => download(e)} aria-label={`Download ${e.name}`}>Download</button>
+              {#if previewKind(e.name)}<button onclick={() => openPreview(e)} aria-label={t('pub.previewAria', { name: e.name })}>{t('pub.preview')}</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
+              <button onclick={() => download(e)} aria-label={t('pub.downloadAria', { name: e.name })}>{t('pub.download')}</button>
             {/if}
           </div>
         {:else}
-          <p class="muted">{entries.length ? 'No files match this filter.' : 'This folder is empty.'}</p>
+          <p class="muted">{entries.length ? t('pub.noMatch') : t('pub.empty')}</p>
         {/each}
       </div>
     {/if}
   {/if}
-  <footer class="powered">Powered by <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">dropbridge</a></footer>
+  <footer class="powered">{t('pub.powered')} <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">dropbridge</a></footer>
 </main>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
@@ -461,47 +443,47 @@
 
 {#if transfers.length}
   <div aria-hidden="true" style="height:{trayH + 24}px"></div> <!-- keeps the last rows reachable above the fixed tray -->
-  <aside class="tray" aria-label="Transfers" bind:offsetHeight={trayH}>
+  <aside class="tray" aria-label={t('pub.trayAria')} bind:offsetHeight={trayH}>
     <h3>
-      <span class="grow" title={`${active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — ${fmtBytes(totalDone)} / ${fmtBytes(totalSize)}`}>{active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
+      <span class="grow" title={`${traySummary} — ${fmtBytes(totalDone)} / ${fmtBytes(totalSize)}`}>{traySummary} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
       {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}
-      <button class="quiet icon" onclick={() => (trayOpen = !trayOpen)} aria-expanded={trayOpen} aria-controls="tray-list">{trayOpen ? 'Hide' : 'Show'}</button>
-      <button class="icon" onclick={clearFinished}>Clear finished</button>
+      <button class="quiet icon" onclick={() => (trayOpen = !trayOpen)} aria-expanded={trayOpen} aria-controls="tray-list">{trayOpen ? t('pub.hide') : t('pub.show')}</button>
+      <button class="icon" onclick={clearFinished}>{t('pub.clearFinished')}</button>
     </h3>
-    <div class="bar {active.length ? '' : 'done'}" role="progressbar" aria-label="All transfers" aria-valuemin="0" aria-valuemax="100" aria-valuenow={fmtPct(totalDone, totalSize) | 0}><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
+    <div class="bar {active.length ? '' : 'done'}" role="progressbar" aria-label={t('pub.allTransfers')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={fmtPct(totalDone, totalSize) | 0}><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>
     {#if trayOpen}
     <div id="tray-list">
-    {#each transfers as t (t.id)}
-      <div class="t" class:is-paused={t.state === 'paused'}>
+    {#each transfers as tr (tr.id)}
+      <div class="t" class:is-paused={tr.state === 'paused'}>
         <div class="top">
-          <span class="name" title={t.name}><span class="verb">{transferVerb(t)}</span> {t.name}</span>
-          {#if t.state === 'paused'}<span class="pill paused-pill">⏸ Paused</span>{/if}
-          {#if t.kind === 'up' && ['uploading', 'starting'].includes(t.state)}<button class="icon" onclick={() => control(t, 'pause')} aria-label={`Pause ${t.name}`}>Pause</button>{/if}
-          {#if t.state === 'paused'}<button class="icon" onclick={() => control(t, 'resume')} aria-label={`Resume ${t.name}`}>Resume</button>{/if}
-          {#if t.state === 'error' && t.kind === 'up' && !t.sessionLost}<button class="icon" onclick={() => retry(t)} aria-label={`Retry ${t.name}`}>Retry</button>{/if}
-          {#if !['done', 'error', 'canceled'].includes(t.state)}<button class="icon danger" onclick={() => control(t, 'cancel')} aria-label={`Cancel ${t.name}`}>Cancel</button>{/if}
+          <span class="name" title={tr.name}><span class="verb">{transferVerb(tr)}</span> {tr.name}</span>
+          {#if tr.state === 'paused'}<span class="pill paused-pill">{t('pub.pausedPill')}</span>{/if}
+          {#if tr.kind === 'up' && ['uploading', 'starting'].includes(tr.state)}<button class="icon" onclick={() => control(tr, 'pause')} aria-label={t('pub.pauseAria', { name: tr.name })}>{t('pub.pause')}</button>{/if}
+          {#if tr.state === 'paused'}<button class="icon" onclick={() => control(tr, 'resume')} aria-label={t('pub.resumeAria', { name: tr.name })}>{t('pub.resume')}</button>{/if}
+          {#if tr.state === 'error' && tr.kind === 'up' && !tr.sessionLost}<button class="icon" onclick={() => retry(tr)} aria-label={t('pub.retryAria', { name: tr.name })}>{t('pub.retry')}</button>{/if}
+          {#if !['done', 'error', 'canceled'].includes(tr.state)}<button class="icon danger" onclick={() => control(tr, 'cancel')} aria-label={t('pub.cancelAria', { name: tr.name })}>{t('pub.cancel')}</button>{/if}
         </div>
-        <div class="bar {barClass(t)}" role="progressbar" aria-label={`${transferVerb(t)} ${t.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressOf(t)}><i class="sent" style="width:{fmtPct(t.state === 'done' ? t.size : (t.sent ?? t.done), t.size)}%"></i><i style="width:{fmtPct(t.state === 'done' ? t.size : t.done, t.size)}%"></i></div>
+        <div class="bar {barClass(tr)}" role="progressbar" aria-label={`${transferVerb(tr)} ${tr.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressOf(tr)}><i class="sent" style="width:{fmtPct(tr.state === 'done' ? tr.size : (tr.sent ?? tr.done), tr.size)}%"></i><i style="width:{fmtPct(tr.state === 'done' ? tr.size : tr.done, tr.size)}%"></i></div>
         <div class="meta">
-          {#if t.state === 'error'}
-            <span class="err">{t.error || 'Failed'}</span>
-          {:else if t.state === 'done'}
-            <span>Done{t.final && t.final !== t.name ? ` — saved as ${t.final}` : ''}</span>
-            {#if t.kind === 'up'}
-              {#if t.sha}
-                <span class="sha" title={t.sha}>SHA-256 <code>{t.sha.slice(0, 16)}…</code>
-                  <button class="icon" onclick={() => copyText(t.sha)} aria-label={`Copy SHA-256 of ${t.name}`}>Copy</button></span>
-              {:else}<span class="muted">calculating checksum…</span>{/if}
+          {#if tr.state === 'error'}
+            <span class="err">{tr.error || t('pub.failed')}</span>
+          {:else if tr.state === 'done'}
+            <span>{tr.final && tr.final !== tr.name ? t('pub.doneSaved', { name: tr.final }) : t('pub.done')}</span>
+            {#if tr.kind === 'up'}
+              {#if tr.sha}
+                <span class="sha" title={tr.sha}>{t('pub.sha')} <code>{tr.sha.slice(0, 16)}…</code>
+                  <button class="icon" onclick={() => copyText(tr.sha)} aria-label={t('pub.copyShaAria', { name: tr.name })}>{t('pub.copy')}</button></span>
+              {:else}<span class="muted">{t('pub.checksumPending')}</span>{/if}
             {/if}
-          {:else if t.state === 'canceled'}
-            <span>Canceled</span>
+          {:else if tr.state === 'canceled'}
+            <span>{t('pub.canceled')}</span>
           {:else}
-            {#if t.state === 'paused'}
-              <span class="paused-note">{fmtBytes(t.done)} of {fmtBytes(t.size)} confirmed — waiting for you to press Resume</span>
+            {#if tr.state === 'paused'}
+              <span class="paused-note">{t('pub.pausedNote', { done: fmtBytes(tr.done), size: fmtBytes(tr.size) })}</span>
               <span></span>
             {:else}
-              <span>{transferMeta(t).left}</span>
-              <span>{transferMeta(t).right}</span>
+              <span>{transferMeta(tr).left}</span>
+              <span>{transferMeta(tr).right}</span>
             {/if}
           {/if}
         </div>

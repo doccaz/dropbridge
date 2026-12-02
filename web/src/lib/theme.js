@@ -2,9 +2,9 @@
 // browser; the page is styled through a data-theme attribute on <html> (see tokens.css).
 const KEY = 'dropbridge.theme'
 export const THEMES = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
+  { id: 'system', key: 'theme.system' },
+  { id: 'light', key: 'theme.light' },
+  { id: 'dark', key: 'theme.dark' },
 ]
 const known = (v) => THEMES.some((t) => t.id === v)
 

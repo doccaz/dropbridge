@@ -1,3 +1,4 @@
+import { t, setLang } from './i18n.svelte.js'
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createTheme, THEMES } from './theme.js'
@@ -61,8 +62,11 @@ describe('theme', () => {
     expect(t.get()).toBe('dark')
   })
 
-  it('has a label for each choice', () => {
-    expect(THEMES.map((x) => x.label)).toEqual(['System', 'Light', 'Dark'])
+  it('has a label for each choice, in both languages', () => {
+    expect(THEMES.map((x) => t(x.key))).toEqual(['System', 'Light', 'Dark'])
+    setLang('pt-BR', { persist: false })
+    expect(THEMES.map((x) => t(x.key))).toEqual(['Sistema', 'Claro', 'Escuro'])
+    setLang('en', { persist: false })
   })
 })
 

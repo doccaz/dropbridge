@@ -191,6 +191,9 @@ form.edit select { max-width: 100% }
 @media (max-width: 520px) {
   /* on a phone the tray is a bar along the bottom edge, not a floating panel */
   .tray { left: 0; right: 0; bottom: 0; width: auto; max-height: 45vh; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0 }
+  /* longer languages: the summary takes its own line instead of being cut to a few letters */
+  .tray h3 { flex-wrap: wrap }
+  .tray h3 > .grow { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere }
   .files .row { flex-wrap: wrap; row-gap: .4rem }
   .files .row > .name { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere }
   .files .row > .size { margin-right: 0; min-width: 0; text-align: left }

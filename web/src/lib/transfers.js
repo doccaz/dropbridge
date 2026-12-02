@@ -1,29 +1,30 @@
 // Words and numbers for the transfer tray: what to call a transfer, how far along it is, and what to tell a
-// screen reader when one ends. Pure, so it is tested without a browser.
-const KIND = { up: { ing: 'Uploading', ed: 'Uploaded', noun: 'Upload' }, down: { ing: 'Downloading', ed: 'Downloaded', noun: 'Download' } }
-const words = (t) => KIND[t.kind] ?? KIND.up
+// screen reader when one ends. Pure apart from the language, so it is tested without a browser.
+import { t } from './i18n.svelte.js'
 
-export function transferVerb(t) {
-  const w = words(t)
-  switch (t.state) {
+const kindOf = (tr) => (tr.kind === 'down' ? 'down' : 'up')
+
+export function transferVerb(tr) {
+  const k = kindOf(tr)
+  switch (tr.state) {
     case 'done':
-      return w.ed
+      return t(`tr.${k}.ed`)
     case 'error':
-      return `${w.noun} failed`
+      return t(`tr.${k}.failed`)
     case 'canceled':
-      return `${w.noun} canceled`
+      return t(`tr.${k}.canceled`)
     case 'paused':
-      return `${w.noun} paused`
+      return t(`tr.${k}.paused`)
     default:
-      return w.ing
+      return t(`tr.${k}.ing`)
   }
 }
 
 /** Whole percent of what is confirmed; 100 only when finished. */
-export function progressOf(t) {
-  if (t.state === 'done') return 100
-  if (!t.size) return 0
-  return Math.max(0, Math.min(100, Math.floor((t.done / t.size) * 100)))
+export function progressOf(tr) {
+  if (tr.state === 'done') return 100
+  if (!tr.size) return 0
+  return Math.max(0, Math.min(100, Math.floor((tr.done / tr.size) * 100)))
 }
 
 const TERMINAL = new Set(['done', 'error', 'canceled'])
@@ -32,12 +33,12 @@ const TERMINAL = new Set(['done', 'error', 'canceled'])
 export function announcements(prev, next) {
   const before = new Map(prev.map((p) => [p.id, p.state]))
   const out = []
-  for (const t of next) {
-    if (!before.has(t.id) || before.get(t.id) === t.state || !TERMINAL.has(t.state)) continue
-    const w = words(t)
-    if (t.state === 'done') out.push(`${w.ed} ${t.name}`)
-    else if (t.state === 'error') out.push(`${w.noun} of ${t.name} failed${t.error ? ': ' + t.error : ''}`)
-    else out.push(`${w.noun} of ${t.name} canceled`)
+  for (const tr of next) {
+    if (!before.has(tr.id) || before.get(tr.id) === tr.state || !TERMINAL.has(tr.state)) continue
+    const k = kindOf(tr)
+    if (tr.state === 'done') out.push(t(`tr.ann.${k}.done`, { name: tr.name }))
+    else if (tr.state === 'error') out.push(t(`tr.ann.${k}.error`, { name: tr.name }) + (tr.error ? ': ' + tr.error : ''))
+    else out.push(t(`tr.ann.${k}.canceled`, { name: tr.name }))
   }
   return out
 }

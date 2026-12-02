@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { previewKind, previewHref, TEXT_PREVIEW_BYTES, canShowPdfInline } from '../lib/preview.js'
   import { fmtBytes } from '../lib/format.js'
+  import { t } from '../lib/i18n.svelte.js'
 
   // items: previewable files in the current folder [{name, size, path}], index: which one is open
   let { items, index = $bindable(), onclose, ondownload } = $props()
@@ -54,23 +55,23 @@
   }
 </script>
 
-<dialog bind:this={dlg} class="preview" aria-label={item ? `Preview of ${item.name}` : 'Preview'} onclose={onclose} onkeydown={key}
+<dialog bind:this={dlg} class="preview" aria-label={item ? t('prev.aria', { name: item.name }) : t('prev.ariaPlain')} onclose={onclose} onkeydown={key}
   onclick={(e) => e.target === dlg && dlg.close()}>
   {#if item}
     <header>
       <span class="grow" title={item.name}>{item.name}</span>
       <span class="muted">{fmtBytes(item.size)}</span>
       {#if items.length > 1}
-        <button onclick={() => step(-1)} disabled={index === 0} aria-label="Previous file">‹</button>
+        <button onclick={() => step(-1)} disabled={index === 0} aria-label={t('prev.prev')}>‹</button>
         <span class="muted">{index + 1} / {items.length}</span>
-        <button onclick={() => step(1)} disabled={index === items.length - 1} aria-label="Next file">›</button>
+        <button onclick={() => step(1)} disabled={index === items.length - 1} aria-label={t('prev.next')}>›</button>
       {/if}
-      <button onclick={() => ondownload(item)}>Download</button>
-      <button class="primary" onclick={() => dlg.close()} autofocus>Close</button>
+      <button onclick={() => ondownload(item)}>{t('pub.download')}</button>
+      <button class="primary" onclick={() => dlg.close()} autofocus>{t('prev.close')}</button>
     </header>
     <div class="stage">
       {#if failed}
-        <p class="err" role="alert">This preview could not be loaded. You can still download the file.</p>
+        <p class="err" role="alert">{t('prev.failed')}</p>
       {:else if kind === 'image'}
         {#key src}<img {src} alt={item.name} onerror={() => (failed = true)} />{/key}
       {:else if kind === 'video'}
@@ -79,17 +80,17 @@
         {#key src}<audio {src} controls preload="metadata" onerror={() => (failed = true)}></audio>{/key}
       {:else if kind === 'pdf' && !canShowPdfInline()}
         <div class="nopdf">
-          <p>This browser can't show a PDF inside the page.</p>
+          <p>{t('prev.noPdf')}</p>
           <p class="row inline">
-            <a class="btn" href={src} target="_blank" rel="noopener noreferrer">Open the PDF</a>
-            <button onclick={() => ondownload(item)}>Download</button>
+            <a class="btn" href={src} target="_blank" rel="noopener noreferrer">{t('prev.openPdf')}</a>
+            <button onclick={() => ondownload(item)}>{t('pub.download')}</button>
           </p>
         </div>
       {:else if kind === 'pdf'}
         {#key src}<iframe {src} title={item.name}></iframe>{/key}
       {:else if kind === 'text'}
-        {#if loading}<p class="muted">Loading…</p>{:else}<pre>{text}</pre>{/if}
-        {#if truncated}<p class="muted">Showing the first {fmtBytes(TEXT_PREVIEW_BYTES)}. Download the file to read the rest.</p>{/if}
+        {#if loading}<p class="muted">{t('prev.loading')}</p>{:else}<pre>{text}</pre>{/if}
+        {#if truncated}<p class="muted">{t('prev.truncated', { size: fmtBytes(TEXT_PREVIEW_BYTES) })}</p>{/if}
       {/if}
     </div>
   {/if}

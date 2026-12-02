@@ -14,6 +14,11 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
 - Notifications: a webhook (Slack, Discord, ntfy or generic JSON) is told about uploads (batched per link), a link's first
   opening, a full upload quota and low disk space. The address is a secret and is never stored, returned or logged; link
   tokens are never sent; customer file names are neutralised per format. The admin page shows the status and can send a test.
+- Brazilian Portuguese (pt-BR) for the customer page: chosen from the browser's language list, switchable from the page
+  header and remembered. Numbers, dates, times and plurals follow the language; server messages a customer can meet
+  (quota, full disk, session ended, unavailable link) are translated by status code; the unavailable-link message is still
+  one text for unknown, withdrawn and expired links. All text lives in `web/src/lib/i18n/` (one file per language), with
+  tests that keep the two in step. The admin pages are still English.
 - Docs: what to do when a network mount hangs (lazy unmount on the host, and why dropbridge does not do it).
 
 ## [0.3.0] - 2026-12-02
