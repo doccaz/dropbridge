@@ -58,7 +58,7 @@ Results are in "Phase 1 results" below.
   progressbar semantics, a polite live region that reads out finished, failed and canceled transfers, a collapsible tray that is a bar along
   the bottom edge on phones, and per-row accessible names (Download <file>, Preview <file>).
 
-### Phase 4 — Admin
+### Phase 4 — Admin (done 2026-12-02)
 
 - Responsive layout for links, availability and bandwidth (#6).
 - Per-row accessible names and feedback next to the button that was pressed (#7).
@@ -66,6 +66,14 @@ Results are in "Phase 1 results" below.
 - Say what the link label is (shown to the customer) and offer a customer-facing title (#5).
 - Readable expiry dates (#17). Admin-only file operations stay a separate roadmap item.
 - Exit: matrix shows no horizontal scroll at 320 px on the admin page.
+- Result (`tools/ux/phase4-check.py`: first run, populated, activity log, edit form; light and dark; 1400, 360 and 320 px = 24 states):
+  0 overflow, 0 contrast failures, 0 targets under 24 px, 0 clipped inputs, 0 unnamed controls, 0 truncated texts without a tooltip.
+  Built: link, folder and activity rows that wrap instead of truncating; a "Get started" checklist (share a folder, create a link, set the
+  public address) that ticks itself off and disappears when done, with a Hide button remembered in the browser; Copy link turns into
+  "Copied ✓" on the button that was pressed; notices and errors are toasts at the bottom of the screen (a notice fades after seven
+  seconds, an error stays until dismissed) instead of a line at the top of a long page; dates read "2 Dec 2026, 21:27".
+  Found on the way: a rule I inserted into app.css landed inside an unclosed comment and silently switched off the checklist and toast
+  styles (the build did not complain). `css.test.js` now fails on a comment that is unclosed, long, or contains a rule.
 
 ### Phase 5 — Shared identity
 

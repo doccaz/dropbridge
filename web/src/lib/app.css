@@ -121,10 +121,28 @@ dialog.preview audio { width: min(90%, 520px) }
 dialog.preview pre { margin: 0; padding: var(--s-4); width: 100%; align-self: stretch; overflow: auto; font: 13px/1.5 var(--mono);
   white-space: pre-wrap; word-break: break-word; text-align: left; background: var(--surface); color: var(--fg) }
 
-/* ---- admin ---------------------------------------------------------------------------------------------------- */
+/* ---- admin ---- */
+.setup ol { list-style: none; margin: 0; padding: 0 }
+.setup li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line) }
+.setup li:last-child { border-bottom: 0 }
+.setup .mark { flex: none; width: 1.5rem; height: 1.5rem; border: 2px solid var(--line-strong); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-sm); line-height: 1 }
+.setup li.done .mark { background: var(--ok); border-color: var(--ok); color: var(--surface) }
+.setup li .grow { white-space: normal; overflow: visible; text-overflow: clip }
+.setup li.done .grow { color: var(--muted) }
+.setup h2 { margin: 0 }
+.toasts { position: fixed; left: 50%; bottom: var(--s-4); transform: translateX(-50%); width: min(560px, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: var(--s-2); z-index: 20 }
+.toast { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-2) }
+.toast.err { border-color: var(--danger); color: var(--danger) }
+
+/* ---- admin: rows ---- */
 .when { min-width: 11em }
 /* form rows: a label sits above its field, fields wrap on narrow screens, and a label that grows is never clipped */
 .row.wrap, form .row { flex-wrap: wrap; align-items: flex-end }
+/* admin rows: the description may wrap onto several lines; the buttons sit to its right, or below it when there is no room */
+.row.list { align-items: center }
+.row > .info { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere }
+.row > .actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; justify-content: flex-end }
+header h1.grow { flex: 1 1 9rem; white-space: normal; overflow: visible; text-overflow: clip }
 .row > label { display: flex; flex-direction: column; gap: .25rem; min-width: 0 }
 .row > label.grow { flex: 1 1 12rem; overflow: visible; white-space: normal; text-overflow: clip }
 .row > label > input[type=checkbox] { align-self: flex-start }

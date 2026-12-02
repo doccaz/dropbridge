@@ -1,6 +1,7 @@
 <script>
   import { api, ApiError, getToken, setToken } from '../lib/api.js'
-  import { fmtBytes, modeLabel } from '../lib/format.js'
+  import { fmtBytes, modeLabel, fmtDateTime } from '../lib/format.js'
+  import { setupSteps } from '../lib/checklist.js'
   import Theme from '../lib/Theme.svelte'
   import { editState, editBody } from '../lib/linkedit.js'
 
@@ -32,6 +33,15 @@
   // link form
   let form = $state(null)
   let edit = $state(null) // the edit-link form, or null
+  let copiedId = $state(0) // the link whose Copy button just worked
+  let hideSetup = $state(localStorage.getItem('dropbridge.hideSetup') === '1')
+  const setup = $derived(setupSteps({ roots, links, publicUrl }))
+  // a notice fades after a few seconds; an error stays until dismissed
+  let noticeTimer
+  $effect(() => {
+    clearTimeout(noticeTimer)
+    if (notice) noticeTimer = setTimeout(() => (notice = ''), 7000)
+  })
   let confirming = $state('') // 'root:3' | 'link:7'
 
   async function guard(fn) {
@@ -200,6 +210,8 @@
     const hint = publicUrl ? '' : ' It uses a local address: set the public address above so customers can open it.'
     try {
       await navigator.clipboard.writeText(url)
+      copiedId = l.id
+      setTimeout(() => (copiedId === l.id ? (copiedId = 0) : 0), 2500)
       notice = 'Link copied to the clipboard.' + hint
     } catch {
       notice = url + hint
@@ -213,7 +225,7 @@
       notice = r.url ? 'Public address saved.' : 'Public address cleared.'
     }
   }
-  const expiry = (l) => (l.expiresAt && !l.expiresAt.startsWith('0001') ? new Date(l.expiresAt).toLocaleString() : 'never')
+  const expiry = (l) => fmtDateTime(l.expiresAt) || 'never'
 
   function logout() {
     setToken('')
@@ -233,8 +245,12 @@
     {#if authed}<button onclick={logout}>Sign out</button>{/if}
   </header>
 
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
-  {#if notice}<p class="muted" role="status">{notice}</p>{/if}
+  {#if error || notice}
+    <div class="toasts">
+      {#if error}<p class="toast err" role="alert"><span class="grow">{error}</span><button class="quiet icon" onclick={() => (error = '')}>Dismiss</button></p>{/if}
+      {#if notice}<p class="toast" role="status"><span class="grow">{notice}</span><button class="quiet icon" onclick={() => (notice = '')}>Dismiss</button></p>{/if}
+    </div>
+  {/if}
 
   {#if !authed}
     <form class="card" onsubmit={(e) => { e.preventDefault(); login() }}>
@@ -245,6 +261,28 @@
       </div>
     </form>
   {:else}
+    {#if !setup.complete && !hideSetup}
+      <section class="card setup" aria-labelledby="setup-h">
+        <div class="row">
+          <h2 id="setup-h" class="grow">Get started</h2>
+          <button class="quiet icon" onclick={() => { hideSetup = true; localStorage.setItem('dropbridge.hideSetup', '1') }}>Hide</button>
+        </div>
+        <ol>
+          {#each setup.steps as st (st.id)}
+            <li class:done={st.done}>
+              <span class="mark" aria-hidden="true">{st.done ? '✓' : ''}</span>
+              <span class="grow">{st.label}{#if st.done}<span class="sr-only"> (done)</span>{/if}</span>
+              {#if st.id === setup.next}
+                {#if st.id === 'folder'}<button class="primary icon" onclick={openPicker} disabled={picking}>Add folder…</button>
+                {:else if st.id === 'link'}<button class="primary icon" onclick={() => newLinkForm(roots[0])}>New link…</button>
+                {:else}<button class="primary icon" onclick={() => document.getElementById('public-url')?.focus()}>Go to the field</button>{/if}
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/if}
+
     <h2>Share links</h2>
     <div class="card">
       <form class="field" onsubmit={(e) => { e.preventDefault(); savePublicUrl() }}>
@@ -256,8 +294,8 @@
         <p class="muted">{publicUrl ? 'Copied links start with this address.' : 'Where customers reach this server (for example your tunnel’s address). Copied links start with it.'}</p>
       </form>
       {#each links as l (l.id)}
-        <div class="row">
-          <div class="grow">
+        <div class="row wrap list">
+          <div class="info">
             <strong>{l.label || '(no label)'}</strong>
             <span class="pill" title="What the customer can do with this link">{modeLabel(l.mode)}</span>
             <span class="pill">{l.state}</span>
@@ -267,7 +305,8 @@
               {#if l.maxBytes} · quota {fmtBytes(l.usedBytes)}/{fmtBytes(l.maxBytes)}{/if}</div>
           </div>
           {#if l.state === 'active' || l.state === 'expired'}
-            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={`Copy link for ${l.label || 'this share'}`}>Copy link</button>{/if}
+            <div class="actions">
+            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={`Copy link for ${l.label || 'this share'}`}>{copiedId === l.id ? 'Copied ✓' : 'Copy link'}</button>{/if}
             <button onclick={() => openEdit(l)} aria-label={`Edit ${l.label || 'this share'}`}>Edit</button>
             {#if confirming === 'link:' + l.id}
               <button class="danger" onclick={() => revoke(l)}>Yes, revoke</button>
@@ -275,6 +314,7 @@
             {:else}
               <button class="danger" onclick={() => (confirming = 'link:' + l.id)} aria-label={`Revoke ${l.label || 'this share'}`}>Revoke</button>
             {/if}
+            </div>
           {/if}
         </div>
         {#if edit?.id === l.id}
@@ -331,11 +371,12 @@
     <h2>Shared folders</h2>
     <div class="card">
       {#each roots as r (r.id)}
-        <div class="row">
-          <div class="grow">
+        <div class="row wrap list">
+          <div class="info">
             <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">read-only</span>{/if}
             <div class="muted">{r.path}</div>
           </div>
+          <div class="actions">
           <button onclick={() => newLinkForm(r)}>New link…</button>
           {#if confirming === 'root:' + r.id}
             <button class="danger" onclick={() => removeRoot(r)}>
@@ -343,8 +384,9 @@
             </button>
             <button onclick={() => (confirming = '')}>No</button>
           {:else}
-            <button class="danger" onclick={() => (confirming = 'root:' + r.id)}>Remove</button>
+            <button class="danger" onclick={() => (confirming = 'root:' + r.id)} aria-label={`Stop sharing ${r.name}`}>Remove</button>
           {/if}
+          </div>
         </div>
       {:else}
         <p class="muted">Nothing is shared yet.</p>
@@ -405,9 +447,9 @@
       {#if closing}
         <p>
           <strong>{closing.closed ? 'Closed' : 'Open'}</strong> ·
-          {countdown(closing, tick)}{#if !noDeadline(closing)} <span class="muted">({new Date(closing.closesAt).toLocaleString()})</span>{/if}
+          {countdown(closing, tick)}{#if !noDeadline(closing)} <span class="muted">({fmtDateTime(closing.closesAt)})</span>{/if}
         </p>
-        <div class="row">
+        <div class="row wrap">
           <button onclick={() => setClosing('extend', 60)}>+1 hour</button>
           <button onclick={() => setClosing('extend', 24 * 60)}>+1 day</button>
           <button onclick={() => setClosing('set', 60)}>Close in 1 hour</button>
@@ -432,9 +474,9 @@
       <p><button onclick={toggleAudit}>{showAudit ? 'Hide activity log' : 'Show activity log'}</button></p>
       {#if showAudit}
         {#each audit as a (a.id)}
-          <div class="row">
-            <span class="muted when">{new Date(a.time).toLocaleString()}</span>
-            <span class="grow"><strong>{EVENT_LABEL[a.event] || a.event}</strong>
+          <div class="row wrap list">
+            <span class="muted when">{fmtDateTime(a.time, { seconds: true })}</span>
+            <span class="info"><strong>{EVENT_LABEL[a.event] || a.event}</strong>
               {#if a.detail} · {a.detail}{/if}
               {#if a.bytes} · {fmtBytes(a.bytes)}{/if}
               {#if a.linkId} <span class="pill">link {a.linkId}</span>{/if}</span>

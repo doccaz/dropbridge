@@ -70,3 +70,10 @@ export function fmtDate(iso, { locale = 'en-GB', timeZone } = {}) {
   const t = iso && !String(iso).startsWith('0001') ? Date.parse(iso) : NaN
   return Number.isFinite(t) ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(t) : ''
 }
+
+/** "2 Dec 2026, 21:27" (day first, month spelled out, 24 hours): unambiguous in the admin lists. */
+export function fmtDateTime(iso, { locale = 'en-GB', timeZone, seconds = false } = {}) {
+  const t = iso && !String(iso).startsWith('0001') ? Date.parse(iso) : NaN
+  if (!Number.isFinite(t)) return ''
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined, hourCycle: 'h23', timeZone }).format(t).replace(/,? (?=\d{2}:)/, ', ').replace(/ at /, ', ')
+}

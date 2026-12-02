@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate, fmtDateTime } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -122,5 +122,19 @@ describe('fmtDate', () => {
     expect(fmtDate(undefined, opts)).toBe('')
     expect(fmtDate('0001-01-01T00:00:00Z', opts)).toBe('')
     expect(fmtDate('not a date', opts)).toBe('')
+  })
+})
+
+describe('fmtDateTime', () => {
+  const o = { locale: 'en-GB', timeZone: 'UTC' }
+  it('is day first, spells the month and uses 24 hours', () => {
+    expect(fmtDateTime('2026-12-02T21:27:14Z', o)).toBe('2 Dec 2026, 21:27')
+    expect(fmtDateTime('2026-01-09T05:03:00Z', o)).toBe('9 Jan 2026, 05:03')
+  })
+  it('can show seconds for the activity log', () => {
+    expect(fmtDateTime('2026-12-02T21:27:14Z', { ...o, seconds: true })).toBe('2 Dec 2026, 21:27:14')
+  })
+  it('shows nothing for a missing or zero date', () => {
+    for (const v of ['', undefined, null, '0001-01-01T00:00:00Z', 'garbage']) expect(fmtDateTime(v, o)).toBe('')
   })
 })
