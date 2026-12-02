@@ -18,6 +18,8 @@ header .title { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; white-spa
 header .brand { font-size: var(--text-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
 button.theme { color: var(--muted) }
 
+footer.powered { margin-top: var(--s-6); padding-top: var(--s-3); text-align: center; color: var(--muted); font-size: var(--text-xs) }
+
 /* text for screen readers only */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0 }
 

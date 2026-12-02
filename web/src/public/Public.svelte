@@ -341,7 +341,7 @@
   setInterval(() => (nowTick = Date.now()), 30_000)
   const expiryText = $derived(me ? fmtExpiry(me.expiresAt, nowTick) : '')
   $effect(() => {
-    document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : 'dropbridge'
+    document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : phase === 'password' ? 'Password required · dropbridge' : 'dropbridge'
   })
   let trayH = $state(0)
   let trayOpen = $state(true)
@@ -449,6 +449,7 @@
       </div>
     {/if}
   {/if}
+  <footer class="powered">Powered by dropbridge · open source, Apache-2.0</footer>
 </main>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
