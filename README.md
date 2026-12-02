@@ -222,6 +222,25 @@ cleaned, so a file name chosen by someone else cannot run anything on the custom
 - A password-protected link still makes direct links for someone who has signed in: they are the person you gave the password
   to, and they chose to hand the address on. If that is not acceptable for a share, set `--direct-link-max 0`.
 
+## Download limits and one-time links
+
+A link can allow only so many downloads: a **download limit** of 3 serves three files, and a **one-time link** is simply a
+limit of 1. Set it in the link form or later with Edit; "Create similar" copies the limit but starts counting from nothing.
+
+- **What counts as a download:** one file fetched by one sign-in (session). A browser fetches a file in many parts and a
+  download can be resumed, so the count is held by the *session* for that file: its later requests for the same file, with
+  any `Range`, are the same download and are never refused, not even when the first request used the last one. A request
+  that holds no claim always takes one, whatever its range, so starting at a later byte is no way around the count. A
+  different session, or a different file, is another download. A `HEAD`, a missing file and a folder cost nothing.
+- **What is switched off:** a limited link has no previews, no folder ZIPs and no direct links. Each of those serves
+  content the count could not follow (and a mail or chat link scanner that fetches a direct link would use up a one-time
+  download), and the server refuses them, not just the page.
+- **When it is used up:** downloads stop for everyone who has no claim. On a **download-only** link, new visitors are shown
+  the same plain "not available" page as for an expired link, so no file names, sizes or message are shown to whoever opens
+  it later. On an **upload and download** link only downloads stop; uploads carry on. The admin shows "limit reached", and
+  with notifications on you get one message when the last download is used.
+- **Raising the limit** reopens a used-up link and keeps the count. The count itself cannot be set or reset through the API.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

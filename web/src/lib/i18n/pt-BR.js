@@ -547,4 +547,17 @@ export default {
   'dl.manual': 'A área de transferência não está disponível aqui. Selecione o texto acima e copie-o.',
   'dl.close': 'Fechar',
   'ev.download_direct': 'baixou (link direto)',
+
+  // ---- limites de download e links de uso único ----------------------------------------------------------------------
+  'err.downloadLimit': 'Este link atingiu o limite de downloads.',
+  'pub.downloadsLeft': '{left} de {max} downloads restantes',
+  'pub.oneTime': 'Este link vale para um único download.',
+  'pub.noneLeft': 'Este link não tem mais downloads.',
+  'adm.maxDownloads': 'Limite de downloads (arquivos, 0 = sem limite)',
+  'adm.maxDownloadsHelp': 'Um link de uso único é um limite de 1. Visualizações, ZIPs de pasta e links diretos ficam desativados em um link com limite, para que todo download seja contado.',
+  'adm.downloadsPill': 'downloads {used}/{max}',
+  'adm.usedUpPill': 'limite atingido',
+  'edit.changed.download limit': 'limite de downloads',
+  'edit.err.downloads': 'O limite de downloads deve ser um número inteiro de arquivos (0 para nenhum).',
+  'inv.downloads': { one: 'Este link vale para {n} download.', other: 'Este link vale para {n} downloads.' },
 }

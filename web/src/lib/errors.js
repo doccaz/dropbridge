@@ -10,7 +10,7 @@ export function errorText(e) {
   if (s === 413) return /larger than/i.test(e.message) ? t('err.tooBig') : t('err.quota')
   if (s === 415) return t('err.wrongType')
   if (s === 507) return t('err.full')
-  if (s === 403) return t('err.forbidden')
+  if (s === 403) return /download limit/i.test(e.message) ? t('err.downloadLimit') : t('err.forbidden') // told apart by the server's words, pinned by a test on both sides
   if (s === 404) return t('err.notFound')
   if (s === 429) return t('err.rate')
   return lang() === 'en' && e?.message ? e.message : t('err.generic')

@@ -243,35 +243,36 @@ func (p *public) sessionFingerprint(l store.Link) string {
 	return p.sign("pw:" + l.PasswordHash)[:12]
 }
 
-func (p *public) linkIDFromCookie(r *http.Request) (int64, string, bool) {
+func (p *public) linkIDFromCookie(r *http.Request) (id int64, fingerprint, nonce string, ok bool) {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	i := strings.LastIndex(c.Value, ".")
 	if i < 0 {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	payload, mac := c.Value[:i], c.Value[i+1:]
 	if subtle.ConstantTimeCompare([]byte(p.sign(payload)), []byte(mac)) != 1 {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	parts := strings.Split(payload, ".")
 	if len(parts) != 4 {
-		return 0, "", false
+		return 0, "", "", false
 	}
 	id, err1 := strconv.ParseInt(parts[0], 10, 64)
 	exp, err2 := strconv.ParseInt(parts[1], 10, 64)
 	if err1 != nil || err2 != nil || !p.Now().Before(time.Unix(exp, 0)) {
-		return 0, "", false
+		return 0, "", "", false
 	}
-	return id, parts[3], true
+	return id, parts[3], parts[2], true // the nonce is random per sign-in: it identifies this session
 }
 
 type session struct {
 	link store.Link
 	root store.Root
 	lim  *throttle.Limits
+	cred string // the session's own random id: what a download claim is held by
 }
 
 func (s *session) space() (*files.Space, error) { return files.Open(s.root.Path, s.link.Subpath) }
@@ -298,7 +299,7 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 			http.Error(w, "missing "+xhrHeader+" header", http.StatusForbidden)
 			return
 		}
-		id, fp, ok := p.linkIDFromCookie(r)
+		id, fp, nonce, ok := p.linkIDFromCookie(r)
 		if !ok {
 			http.Error(w, "session required", http.StatusUnauthorized)
 			return
@@ -308,7 +309,7 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 			http.Error(w, msg, status)
 			return
 		}
-		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps)})
+		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps), cred: nonce})
 	})
 }
 
@@ -339,6 +340,9 @@ type meView struct {
 	MaxFileBytes int64    `json:"maxFileBytes"` // 0 = no limit
 	// the longest a direct download link may last, in minutes; 0 when they are off or this link cannot download
 	DirectMaxMinutes int `json:"directMaxMinutes"`
+	// download limit (0 = none) and how many are used; a limited link has no previews, ZIPs or direct links
+	MaxDownloads  int64 `json:"maxDownloads"`
+	UsedDownloads int64 `json:"usedDownloads"`
 }
 
 func (p *public) effectiveRate(l store.Link) int64 {
@@ -367,7 +371,7 @@ func (p *public) meOf(s *session) meView {
 		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
 		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt,
 		Message: s.link.Message, AllowedTypes: splitTypes(s.link.AllowedTypes), MaxFileBytes: s.link.MaxFileBytes,
-		DirectMaxMinutes: p.directMinutes(s)}
+		DirectMaxMinutes: p.directMinutes(s), MaxDownloads: s.link.MaxDownloads, UsedDownloads: s.link.UsedDownloads}
 }
 
 // me is what a returning page (a reload, a new tab) asks for. Unlike the response to starting a session it
@@ -407,6 +411,12 @@ func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msgUnavailable, http.StatusGone)
 		return
 	case store.StateExpired:
+		http.Error(w, msgUnavailable, http.StatusGone)
+		return
+	}
+	if l.Exhausted() && !l.CanUpload(root) {
+		// nothing is left to serve: a download-only link that has served its downloads looks like an expired one, so
+		// the file names, sizes and message are not shown to whoever opens it later
 		http.Error(w, msgUnavailable, http.StatusGone)
 		return
 	}
@@ -484,6 +494,9 @@ func (p *public) download(w http.ResponseWriter, r *http.Request, s *session) {
 		return
 	}
 	defer f.Close()
+	if !p.claim(w, r, s, rel) {
+		return
+	}
 	name := rel[strings.LastIndex(rel, "/")+1:]
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
@@ -868,4 +881,31 @@ func splitTypes(s string) []string {
 		return []string{}
 	}
 	return strings.Split(s, ",")
+}
+
+const msgDownloadLimit = "this link has reached its download limit"
+
+// claim counts a download on a limited link, once per session and file, however many requests it takes (see
+// store.ClaimDownload). It is called after the file has opened. HEAD never claims. It reports whether to go on.
+func (p *public) claim(w http.ResponseWriter, r *http.Request, s *session, rel string) bool {
+	if s.link.MaxDownloads == 0 || r.Method == http.MethodHead {
+		return true
+	}
+	key := rel
+	if clean, err := files.CleanRel(rel); err == nil {
+		key = clean // one file under several spellings is one download
+	}
+	res, err := p.Store.ClaimDownload(s.link.ID, s.cred, key, p.Now())
+	switch {
+	case err != nil:
+		log.Printf("claim: %v", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	case res == store.ClaimRefused:
+		http.Error(w, msgDownloadLimit, http.StatusForbidden)
+		return false
+	case res == store.ClaimLast:
+		p.Notify.Notify(notify.Event{Kind: notify.UsedUp, LinkID: s.link.ID, Link: s.link.Label})
+	}
+	return true
 }

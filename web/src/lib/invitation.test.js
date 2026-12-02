@@ -25,6 +25,14 @@ describe('invitationText', () => {
     expect(t).toContain('Total you can upload: 1.00 GiB')
     expect(t).toContain('Instructions:\nName the files by date.\nThank you.')
   })
+  it('says how many downloads a limited link allows, and nothing for an upload-only one', () => {
+    expect(invitationText({ ...base, mode: 'download', maxDownloads: 1 }, url)).toContain('This link works for 1 download.')
+    expect(invitationText({ ...base, mode: 'both', maxDownloads: 3 }, url)).toContain('This link works for 3 downloads.')
+    expect(invitationText({ ...base, mode: 'upload', maxDownloads: 3 }, url)).not.toContain('downloads.')
+    expect(invitationText({ ...base, mode: 'both', maxDownloads: 0 }, url)).not.toMatch(/works for/)
+    setLang('pt-BR', { persist: false })
+    expect(invitationText({ ...base, mode: 'download', maxDownloads: 1 }, url)).toContain('Este link vale para 1 download.')
+  })
   it('does not describe upload rules on a download-only link', () => {
     const t = invitationText({ ...base, mode: 'download', allowedTypes: '.pdf', maxFileBytes: 5, maxBytes: 5 }, url)
     expect(t).not.toMatch(/Accepted file types|Largest single file|Total you can upload/)

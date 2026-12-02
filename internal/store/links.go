@@ -32,23 +32,25 @@ const (
 )
 
 type Link struct {
-	ID           int64     `json:"id"`
-	Token        string    `json:"token"`
-	Label        string    `json:"label"`
-	RootID       int64     `json:"rootId"`
-	Subpath      string    `json:"subpath"`
-	Mode         Mode      `json:"mode"`
-	PasswordHash string    `json:"-"`
-	HasPassword  bool      `json:"hasPassword"`
-	ExpiresAt    time.Time `json:"expiresAt"` // zero = never
-	MaxBytes     int64     `json:"maxBytes"`  // 0 = unlimited
-	UsedBytes    int64     `json:"usedBytes"`
-	RateKbps     int64     `json:"rateKbps"`     // 0 = unlimited
-	Message      string    `json:"message"`      // shown to the customer on the page
-	AllowedTypes string    `json:"allowedTypes"` // normalised, comma-separated; empty = any kind of file
-	MaxFileBytes int64     `json:"maxFileBytes"` // largest single upload; 0 = no limit
-	Created      time.Time `json:"created"`
-	Revoked      bool      `json:"revoked"`
+	ID            int64     `json:"id"`
+	Token         string    `json:"token"`
+	Label         string    `json:"label"`
+	RootID        int64     `json:"rootId"`
+	Subpath       string    `json:"subpath"`
+	Mode          Mode      `json:"mode"`
+	PasswordHash  string    `json:"-"`
+	HasPassword   bool      `json:"hasPassword"`
+	ExpiresAt     time.Time `json:"expiresAt"` // zero = never
+	MaxBytes      int64     `json:"maxBytes"`  // 0 = unlimited
+	UsedBytes     int64     `json:"usedBytes"`
+	RateKbps      int64     `json:"rateKbps"`      // 0 = unlimited
+	Message       string    `json:"message"`       // shown to the customer on the page
+	AllowedTypes  string    `json:"allowedTypes"`  // normalised, comma-separated; empty = any kind of file
+	MaxFileBytes  int64     `json:"maxFileBytes"`  // largest single upload; 0 = no limit
+	MaxDownloads  int64     `json:"maxDownloads"`  // files the link may serve in all; 0 = no limit (1 = a one-time link)
+	UsedDownloads int64     `json:"usedDownloads"` // how many have been claimed so far
+	Created       time.Time `json:"created"`
+	Revoked       bool      `json:"revoked"`
 }
 
 type NewLink struct {
@@ -64,6 +66,7 @@ type NewLink struct {
 	Message      string
 	AllowedTypes string // already normalised (NormalizeTypes)
 	MaxFileBytes int64
+	MaxDownloads int64
 }
 
 // State reports whether the link may currently be used.
@@ -115,8 +118,8 @@ func (s *Store) CreateLink(n NewLink) (Link, error) {
 		return Link{}, ErrModeNotAllowed
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	res, err := s.db.Exec(`INSERT INTO links(token,label,root_id,subpath,mode,password_hash,expires_at,max_bytes,rate_kbps,created_at,message,allowed_types,max_file_bytes)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, n.Token, n.Label, n.RootID, n.Subpath, string(n.Mode), n.PasswordHash, unix(n.ExpiresAt), n.MaxBytes, n.RateKbps, now.Unix(), n.Message, n.AllowedTypes, n.MaxFileBytes)
+	res, err := s.db.Exec(`INSERT INTO links(token,label,root_id,subpath,mode,password_hash,expires_at,max_bytes,rate_kbps,created_at,message,allowed_types,max_file_bytes,max_downloads)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n.Token, n.Label, n.RootID, n.Subpath, string(n.Mode), n.PasswordHash, unix(n.ExpiresAt), n.MaxBytes, n.RateKbps, now.Unix(), n.Message, n.AllowedTypes, n.MaxFileBytes, n.MaxDownloads)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Link{}, ErrExists
@@ -126,10 +129,10 @@ func (s *Store) CreateLink(n NewLink) (Link, error) {
 	id, _ := res.LastInsertId()
 	return Link{ID: id, Token: n.Token, Label: n.Label, RootID: n.RootID, Subpath: n.Subpath, Mode: n.Mode,
 		PasswordHash: n.PasswordHash, HasPassword: n.PasswordHash != "", ExpiresAt: n.ExpiresAt.UTC(),
-		MaxBytes: n.MaxBytes, RateKbps: n.RateKbps, Created: now, Message: n.Message, AllowedTypes: n.AllowedTypes, MaxFileBytes: n.MaxFileBytes}, nil
+		MaxBytes: n.MaxBytes, RateKbps: n.RateKbps, Created: now, Message: n.Message, AllowedTypes: n.AllowedTypes, MaxFileBytes: n.MaxFileBytes, MaxDownloads: n.MaxDownloads}, nil
 }
 
-const linkCols = `l.id,l.token,l.label,l.root_id,l.subpath,l.mode,l.password_hash,l.expires_at,l.max_bytes,l.used_bytes,l.rate_kbps,l.created_at,l.revoked_at,l.message,l.allowed_types,l.max_file_bytes`
+const linkCols = `l.id,l.token,l.label,l.root_id,l.subpath,l.mode,l.password_hash,l.expires_at,l.max_bytes,l.used_bytes,l.rate_kbps,l.created_at,l.revoked_at,l.message,l.allowed_types,l.max_file_bytes,l.max_downloads,l.used_downloads`
 
 type scanner interface{ Scan(...any) error }
 
@@ -137,7 +140,7 @@ func scanLink(sc scanner) (Link, error) {
 	var l Link
 	var mode string
 	var exp, created, revoked int64
-	if err := sc.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes); err != nil {
+	if err := sc.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes, &l.MaxDownloads, &l.UsedDownloads); err != nil {
 		return Link{}, err
 	}
 	l.Mode, l.HasPassword = Mode(mode), l.PasswordHash != ""
@@ -152,7 +155,7 @@ func scanJoined(row *sql.Row) (Link, Root, error) {
 	var r Root
 	var mode string
 	var exp, created, revoked, rro, rts int64
-	err := row.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes,
+	err := row.Scan(&l.ID, &l.Token, &l.Label, &l.RootID, &l.Subpath, &mode, &l.PasswordHash, &exp, &l.MaxBytes, &l.UsedBytes, &l.RateKbps, &created, &revoked, &l.Message, &l.AllowedTypes, &l.MaxFileBytes, &l.MaxDownloads, &l.UsedDownloads,
 		&r.ID, &r.Name, &r.Path, &rro, &rts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Link{}, Root{}, ErrNotFound
@@ -230,6 +233,9 @@ func (s *Store) DeleteRootAndLinks(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM download_claims WHERE link_id IN (SELECT id FROM links WHERE root_id=?)`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM links WHERE root_id=?`, id); err != nil {
 		return err
 	}
@@ -255,6 +261,7 @@ type LinkUpdate struct {
 	Message      *string
 	AllowedTypes *string
 	MaxFileBytes *int64
+	MaxDownloads *int64 // UpdateLink never writes the count: a claim taken at the same moment must not be lost
 }
 
 // UpdateLink applies u with the same rules as CreateLink (a read-only folder keeps download-only links) and
@@ -305,8 +312,11 @@ func (s *Store) UpdateLink(id int64, u LinkUpdate) (Link, error) {
 	if u.MaxFileBytes != nil {
 		l.MaxFileBytes = *u.MaxFileBytes
 	}
-	if _, err := tx.Exec(`UPDATE links SET label=?, mode=?, password_hash=?, expires_at=?, max_bytes=?, rate_kbps=?, message=?, allowed_types=?, max_file_bytes=? WHERE id=?`,
-		l.Label, string(l.Mode), l.PasswordHash, unix(l.ExpiresAt), l.MaxBytes, l.RateKbps, l.Message, l.AllowedTypes, l.MaxFileBytes, id); err != nil {
+	if u.MaxDownloads != nil {
+		l.MaxDownloads = *u.MaxDownloads
+	}
+	if _, err := tx.Exec(`UPDATE links SET label=?, mode=?, password_hash=?, expires_at=?, max_bytes=?, rate_kbps=?, message=?, allowed_types=?, max_file_bytes=?, max_downloads=? WHERE id=?`,
+		l.Label, string(l.Mode), l.PasswordHash, unix(l.ExpiresAt), l.MaxBytes, l.RateKbps, l.Message, l.AllowedTypes, l.MaxFileBytes, l.MaxDownloads, id); err != nil {
 		return Link{}, err
 	}
 	return l, tx.Commit()
@@ -321,3 +331,6 @@ func (s *Store) MarkOpened(id int64, at time.Time) (bool, error) {
 	n, err := res.RowsAffected()
 	return n == 1, err
 }
+
+// Exhausted reports that a limited link has served all the downloads it was allowed.
+func (l Link) Exhausted() bool { return l.MaxDownloads > 0 && l.UsedDownloads >= l.MaxDownloads }

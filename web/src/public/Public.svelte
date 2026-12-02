@@ -103,6 +103,20 @@
       if (e.status === 401 || e.status === 410) sessionEnded()
     }
   }
+  // a link with a download limit counts files: no previews, folder ZIPs or direct links (the server refuses them too)
+  const limited = $derived((me?.maxDownloads ?? 0) > 0)
+  const downloadsNote = $derived.by(() => {
+    if (!limited) return ''
+    const left = me.maxDownloads - me.usedDownloads
+    if (left <= 0) return t('pub.noneLeft')
+    return me.maxDownloads === 1 ? t('pub.oneTime') : t('pub.downloadsLeft', { left, max: me.maxDownloads })
+  })
+  async function refreshMe() {
+    try {
+      const m = await publicApi('GET', '/api/me')
+      me = { ...me, usedDownloads: m.usedDownloads, maxDownloads: m.maxDownloads }
+    } catch {} // the note is a courtesy; a failure here must not disturb a download that worked
+  }
   const zipHref = (p) => '/api/zip' + (p ? '?path=' + encodeURIComponent(p) : '')
   async function copyLink() {
     const url = location.origin + me.linkPath
@@ -255,8 +269,29 @@
     return true
   }
 
+  // A refused download would otherwise replace the page with a plain-text error, so a limited link fetches the file
+  // itself and shows the refusal in the page. (Large files use the paths below, which report errors in the tray.)
+  async function downloadChecked(e, path) {
+    try {
+      const res = await fetch(downloadHref(path), { credentials: 'same-origin' })
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => '')).trim())
+      const url = URL.createObjectURL(await res.blob())
+      const a = Object.assign(document.createElement('a'), { href: url, download: e.name })
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      listError = ''
+    } catch (err) {
+      listError = errorText(err)
+      if (err?.status === 401 || err?.status === 410) sessionEnded()
+    }
+    await refreshMe()
+  }
+
   async function download(e) {
     const path = join(cwd, e.name)
+    if (limited && e.size <= 256 * 1024 * 1024) return downloadChecked(e, path)
     if (!hasChromeSave && e.size >= PARALLEL_DL_MIN && swDownloadSupported() && (await downloadViaWorker(e, path))) return
     if (!hasChromeSave || e.size < PARALLEL_DL_MIN) {
       location.href = downloadHref(path) // the browser's own download manager
@@ -290,6 +325,7 @@
       })
       await w.close()
       rec.view = { ...rec.view, state: 'done', done: e.size }
+      refreshMe()
     } catch (err) {
       await w.abort().catch(() => {})
       rec.view = { ...rec.view, state: err?.name === 'AbortError' ? 'canceled' : 'error', error: errorText(err) }
@@ -408,11 +444,12 @@
 
     {#if me.canDownload}
       <h2>{t('pub.files')}</h2>
+      {#if downloadsNote}<p class="notice" role="status">{downloadsNote}</p>{/if}
       <div class="card files">
         <div class="crumbs">
           <button onclick={() => load('')}>{t('pub.home')}</button>
           {#each crumbs as c, i}<span>/</span><button onclick={() => load(crumbPath(i))}>{c}</button>{/each}
-          {#if entries.length}<a class="zip" href={zipHref(cwd)} download title={t('pub.zipFolderTitle')}>{t('pub.zipFolder')}</a>{/if}
+          {#if entries.length && !limited}<a class="zip" href={zipHref(cwd)} download title={t('pub.zipFolderTitle')}>{t('pub.zipFolder')}</a>{/if}
         </div>
         {#if listError}<p class="err">{listError}</p>{/if}
         {#if entries.length > 6}
@@ -435,12 +472,12 @@
             {#if e.dir}
               <button class="grow dir" title={e.name} onclick={() => load(join(cwd, e.name))}>{e.name}</button>
               <span class="muted date">{fmtDate(e.modified)}</span>
-              <a class="zip" href={zipHref(join(cwd, e.name))} download title={t('pub.zipRowTitle')} aria-label={t('pub.zipRowAria', { name: e.name })}>{t('pub.zip')}</a>
+              {#if !limited}<a class="zip" href={zipHref(join(cwd, e.name))} download title={t('pub.zipRowTitle')} aria-label={t('pub.zipRowAria', { name: e.name })}>{t('pub.zip')}</a>{/if}
             {:else}
               <span class="grow name" title={e.name}>{e.name}</span>
               <span class="muted size">{fmtBytes(e.size)}</span>
               <span class="muted date">{fmtDate(e.modified)}</span>
-              {#if previewKind(e.name)}<button onclick={() => openPreview(e)} aria-label={t('pub.previewAria', { name: e.name })}>{t('pub.preview')}</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
+              {#if previewKind(e.name) && !limited}<button onclick={() => openPreview(e)} aria-label={t('pub.previewAria', { name: e.name })}>{t('pub.preview')}</button>{:else}<span class="slot" aria-hidden="true"></span>{/if}
               <button onclick={() => download(e)} aria-label={t('pub.downloadAria', { name: e.name })}>{t('pub.download')}</button>
               {#if me.directMaxMinutes}<button class="quiet" onclick={() => (directFile = { name: e.name, path: join(cwd, e.name) })} aria-label={t('pub.directAria', { name: e.name })}>{t('pub.direct')}</button>{/if}
             {/if}

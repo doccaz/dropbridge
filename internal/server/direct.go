@@ -32,7 +32,7 @@ func (p *public) directToken(l store.Link, rel string, exp time.Time) string {
 
 // directMinutes is what the page is told: how long a direct link may live, or 0 when the page should not offer them.
 func (p *public) directMinutes(s *session) int {
-	if p.DirectMax <= 0 || !s.link.CanDownload(s.root) {
+	if p.DirectMax <= 0 || !s.link.CanDownload(s.root) || s.link.MaxDownloads > 0 {
 		return 0
 	}
 	return int(p.DirectMax / time.Minute)
@@ -62,7 +62,7 @@ func (p *public) verifyDirect(token string) (l store.Link, root store.Root, rel 
 		return
 	}
 	l, root, status, _ := p.liveLink(id, parts[2])
-	if status != 0 || !l.CanDownload(root) {
+	if status != 0 || !l.CanDownload(root) || l.MaxDownloads > 0 { // limited at use time: fail closed
 		return
 	}
 	return l, root, string(raw), true
@@ -76,6 +76,10 @@ func (p *public) directCreate(w http.ResponseWriter, r *http.Request, s *session
 	}
 	if !s.link.CanDownload(s.root) {
 		http.Error(w, "this link does not allow downloads", http.StatusForbidden)
+		return
+	}
+	if s.link.MaxDownloads > 0 { // a mail or chat link scanner that fetches the address would spend the download
+		http.Error(w, "direct links are not available on a link with a download limit", http.StatusForbidden)
 		return
 	}
 	var in struct {

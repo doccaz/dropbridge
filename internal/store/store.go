@@ -108,6 +108,18 @@ var migrations = []string{
 	`ALTER TABLE links ADD COLUMN message TEXT NOT NULL DEFAULT '';
 	ALTER TABLE links ADD COLUMN allowed_types TEXT NOT NULL DEFAULT '';
 	ALTER TABLE links ADD COLUMN max_file_bytes INTEGER NOT NULL DEFAULT 0;`,
+	// v8: download limits. max_downloads is how many files a link may serve (0 = no limit), used_downloads how many
+	// have been claimed. A claim is held by a session (credential) for one file and is what lets that session's
+	// parallel and resumed requests finish after the last allowed download has been used.
+	`ALTER TABLE links ADD COLUMN max_downloads INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE links ADD COLUMN used_downloads INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE download_claims (
+		link_id    INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+		credential TEXT NOT NULL,
+		path       TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (link_id, credential, path)
+	);`,
 }
 
 const backfillOpenedSQL = `UPDATE links SET opened_at = (SELECT MIN(ts) FROM audit WHERE link_id = links.id AND event = 'session_start')

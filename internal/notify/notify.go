@@ -27,6 +27,7 @@ type Kind string
 const (
 	Upload    Kind = "upload"
 	FirstOpen Kind = "first_open"
+	UsedUp    Kind = "used_up"
 	QuotaFull Kind = "quota_full"
 	LowDisk   Kind = "low_disk"
 	Test      Kind = "test"
@@ -316,6 +317,8 @@ func text(e Event) string {
 		return msg
 	case FirstOpen:
 		return label(e) + " was opened for the first time"
+	case UsedUp:
+		return "The download limit of " + label(e) + " is used up; it will serve no more downloads"
 	case QuotaFull:
 		return "The upload quota of " + label(e) + " is used up; uploads to it are refused"
 	case LowDisk:

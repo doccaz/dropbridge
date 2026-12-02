@@ -3,6 +3,17 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **Download limits and one-time links** (schema v8): a link can serve a set number of files, and a limit of 1 makes a
+  one-time link. Counted per session and file, in the database, so parallel and resumed requests of the same download are
+  never refused, even after the last one is used, and a later byte range is no way around the count. Previews, folder ZIPs
+  and direct links are switched off on a limited link (and refused by the server). A used-up download-only link looks
+  expired to new visitors; an upload-and-download link keeps taking uploads. The admin shows used/limit and "limit
+  reached"; one notification when the last download is used; the invitation text states the limit. The customer page shows
+  how many downloads are left and reports a refusal in the page instead of replacing it.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

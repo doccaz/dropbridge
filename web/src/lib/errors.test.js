@@ -5,6 +5,16 @@ import { setLang } from './i18n.svelte.js'
 
 afterEach(() => setLang('en', { persist: false }))
 
+describe('errorText: download limit', () => {
+  const limit = 'this link has reached its download limit' // the exact words of internal/server/public.go: msgDownloadLimit
+  it('says a limited link is used up, and keeps the plain "not allowed" for other 403s', () => {
+    expect(errorText(new ApiError(403, limit))).toBe('This link has reached its download limit.')
+    expect(errorText(new ApiError(403, 'this link does not allow downloads'))).toBe('This link does not allow that.')
+    setLang('pt-BR', { persist: false })
+    expect(errorText(new ApiError(403, limit))).toBe('Este link atingiu o limite de downloads.')
+  })
+})
+
 describe('errorText: link rules', () => {
   // the exact words the server sends (internal/server/public.go: msgTooLarge, msgWrongType, and the quota text)
   const tooLarge = 'that file is larger than this link allows'

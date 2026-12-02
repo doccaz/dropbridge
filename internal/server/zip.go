@@ -66,6 +66,10 @@ func (p *public) zipDownload(w http.ResponseWriter, r *http.Request, s *session)
 		http.Error(w, "this link does not allow downloads", http.StatusForbidden)
 		return
 	}
+	if s.link.MaxDownloads > 0 { // a download limit counts files; a ZIP is many
+		http.Error(w, "ZIP downloads are not available on a link with a download limit", http.StatusForbidden)
+		return
+	}
 	sp, err := s.space()
 	if err != nil {
 		http.Error(w, "folder unavailable", http.StatusNotFound)

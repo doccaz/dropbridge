@@ -20,11 +20,12 @@ type linkView struct {
 	store.Link
 	State    store.LinkState `json:"state"`
 	RootName string          `json:"rootName"`
-	Path     string          `json:"path"` // public URL path to hand to the customer
+	Path     string          `json:"path"`   // public URL path to hand to the customer
+	UsedUp   bool            `json:"usedUp"` // a limited link that has served all its downloads
 }
 
 func (a *admin) viewOf(l store.Link, rootName string) linkView {
-	return linkView{Link: l, State: l.State(time.Now()), RootName: rootName, Path: "/s/" + l.Token}
+	return linkView{Link: l, State: l.State(time.Now()), RootName: rootName, Path: "/s/" + l.Token, UsedUp: l.Exhausted()}
 }
 
 func (a *admin) listLinks(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +59,7 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 		Message      string `json:"message"`      // shown to the customer on the page
 		AllowedTypes string `json:"allowedTypes"` // "pdf, .zip": the kinds of file an upload may be; empty = any
 		MaxFileMiB   int64  `json:"maxFileMiB"`   // largest single upload, 0 = no limit
+		MaxDownloads int64  `json:"maxDownloads"` // files the link may serve in all, 0 = no limit, 1 = a one-time link
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
@@ -70,6 +72,7 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 		len(in.Password) > 200,
 		in.ExpiresHours < 0 || in.ExpiresHours > 24*365,
 		in.MaxMiB < 0 || in.MaxMiB > 1<<24,
+		in.MaxDownloads < 0 || in.MaxDownloads > maxDownloadsCap,
 		!transfer.ValidRate(in.RateKbps):
 		http.Error(w, "invalid label, password, expiry, quota or rate", http.StatusBadRequest)
 		return
@@ -106,7 +109,7 @@ func (a *admin) createLink(w http.ResponseWriter, r *http.Request) {
 	}
 	sp.Close()
 
-	n := store.NewLink{Label: in.Label, RootID: root.ID, Subpath: sub, Mode: store.Mode(in.Mode), MaxBytes: in.MaxMiB << 20, RateKbps: in.RateKbps, Message: message, AllowedTypes: types, MaxFileBytes: in.MaxFileMiB << 20}
+	n := store.NewLink{Label: in.Label, RootID: root.ID, Subpath: sub, Mode: store.Mode(in.Mode), MaxBytes: in.MaxMiB << 20, RateKbps: in.RateKbps, Message: message, AllowedTypes: types, MaxFileBytes: in.MaxFileMiB << 20, MaxDownloads: in.MaxDownloads}
 	if in.ExpiresHours > 0 {
 		n.ExpiresAt = time.Now().Add(time.Duration(in.ExpiresHours) * time.Hour).UTC().Truncate(time.Second)
 	}
@@ -174,6 +177,7 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 		Message       *string `json:"message"`
 		AllowedTypes  *string `json:"allowedTypes"`
 		MaxFileMiB    *int64  `json:"maxFileMiB"`
+		MaxDownloads  *int64  `json:"maxDownloads"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
@@ -217,6 +221,14 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 		empty := ""
 		u.PasswordHash = &empty
 		changed = append(changed, "password removed")
+	}
+	if in.MaxDownloads != nil {
+		if *in.MaxDownloads < 0 || *in.MaxDownloads > maxDownloadsCap {
+			bad("invalid download limit")
+			return
+		}
+		u.MaxDownloads = in.MaxDownloads
+		changed = append(changed, "download limit")
 	}
 	if in.Message != nil || in.AllowedTypes != nil || in.MaxFileMiB != nil {
 		var msg, ty string
@@ -308,7 +320,10 @@ func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.viewOf(l, root.Name))
 }
 
-const maxMessageRunes = 2000
+const (
+	maxMessageRunes = 2000
+	maxDownloadsCap = 1_000_000
+)
 
 // checkRules validates what a link tells and asks of its customer and returns the stored forms. The message is
 // shown as plain text, but control characters (other than line breaks and tabs) are refused anyway so they can

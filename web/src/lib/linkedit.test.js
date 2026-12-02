@@ -115,3 +115,27 @@ describe('similarState: a new link made from an old one', () => {
     expect(similarState({ ...old, mode: 'download' }, { ...root, readOnly: true }).readOnly).toBe(true)
   })
 })
+
+describe('the download limit in the edit form and in a copy', () => {
+  const link = { id: 1, label: 'A', mode: 'download', hasPassword: false, maxBytes: 0, rateKbps: 0, expiresAt: '0001-01-01T00:00:00Z', created: '2026-12-01T10:00:00Z', maxDownloads: 3, usedDownloads: 2 }
+  const root = { id: 1, name: 'R', readOnly: false }
+  it('starts from the limit and sends only a change', () => {
+    const s = editState(link, root)
+    expect(s.maxDownloads).toBe('3')
+    expect(editBody(link, s).changed).toEqual([])
+    const r = editBody(link, { ...s, maxDownloads: '10' })
+    expect(r.body).toEqual({ maxDownloads: 10 })
+    expect(r.changed).toEqual(['download limit'])
+    expect(editBody(link, { ...s, maxDownloads: '0' }).body).toEqual({ maxDownloads: 0 })
+  })
+  it('refuses what the server would refuse, and never sends the count', () => {
+    for (const bad of ['-1', 'abc', '1.5', '1000001']) expect(editBody(link, { ...editState(link, root), maxDownloads: bad }).error, bad).toBeTruthy()
+    const r = editBody(link, { ...editState(link, root), maxDownloads: '9' })
+    expect(JSON.stringify(r.body)).not.toMatch(/used/i)
+  })
+  it('a copy keeps the limit but starts counting from nothing', () => {
+    const f = similarState(link, root)
+    expect(f.maxDownloads).toBe(3)
+    expect(JSON.stringify(f)).not.toMatch(/usedDownloads/)
+  })
+})

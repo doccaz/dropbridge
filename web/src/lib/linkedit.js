@@ -21,6 +21,7 @@ export function editState(link, root) {
     message: link.message || '',
     types: (link.allowedTypes || '').split(',').filter(Boolean).join(', '),
     maxFileMiB: String(Math.round((link.maxFileBytes || 0) / MiB)),
+    maxDownloads: String(link.maxDownloads || 0),
   }
 }
 
@@ -63,6 +64,8 @@ export function editBody(link, s) {
   const fileMiB = Math.round((link.maxFileBytes || 0) / MiB)
   if (!whole(s.maxFileMiB ?? '0', 0, 1 << 23)) return { error: t('edit.err.maxFile') }
   if (Number(s.maxFileMiB ?? 0) !== fileMiB) (body.maxFileMiB = Number(s.maxFileMiB)), changed.push('file size limit')
+  if (!whole(s.maxDownloads ?? '0', 0, 1_000_000)) return { error: t('edit.err.downloads') }
+  if (Number(s.maxDownloads ?? 0) !== (link.maxDownloads || 0)) (body.maxDownloads = Number(s.maxDownloads)), changed.push('download limit')
   return { body, changed, signsOut }
 }
 
@@ -85,6 +88,7 @@ export function similarState(link, root) {
     message: link.message || '',
     types: (link.allowedTypes || '').split(',').filter(Boolean).join(', '),
     maxFileMiB: Math.round((link.maxFileBytes || 0) / MiB),
+    maxDownloads: link.maxDownloads || 0, // the limit is copied, never the count
     needPassword: !!link.hasPassword, // the original was protected: the copy must say what it wants
     noPassword: false,
     from: link.label,

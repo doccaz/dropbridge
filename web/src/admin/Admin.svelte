@@ -207,7 +207,7 @@
   function newLinkForm(root) {
     edit = null
     form = { rootId: root.id, rootName: root.name, readOnly: root.readOnly, label: '', subpath: '', mode: root.readOnly ? 'download' : 'both',
-      password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0, message: '', types: '', maxFileMiB: 0 }
+      password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0, message: '', types: '', maxFileMiB: 0, maxDownloads: 0 }
   }
 
   function similarForm(l) {
@@ -232,7 +232,7 @@
       api('POST', '/api/links', {
         label: f.label.trim(), rootId: f.rootId, subpath: f.subpath.trim(), mode: f.mode, password: f.password,
         expiresHours: Number(f.expiresHours) || 0, maxMiB: Number(f.maxMiB) || 0, rateKbps: Number(f.rateKbps) || 0,
-        message: f.message, allowedTypes: types.value, maxFileMiB: Number(f.maxFileMiB) || 0,
+        message: f.message, allowedTypes: types.value, maxFileMiB: Number(f.maxFileMiB) || 0, maxDownloads: Number(f.maxDownloads) || 0,
       }),
     )
     if (created) {
@@ -408,6 +408,7 @@
             <span class="pill">{stateLabel(l.state)}</span>
             {#if l.hasPassword}<span class="pill">{t('adm.passwordPill')}</span>{/if}
             {#if l.mode !== 'download' && l.allowedTypes}<span class="pill" title={l.allowedTypes.split(',').join(' ')}>{t('adm.typesPill', { types: typesShort(l.allowedTypes) })}</span>{/if}
+            {#if l.mode !== 'upload' && l.maxDownloads}<span class="pill" title={t('adm.maxDownloadsHelp')}>{l.usedUp ? t('adm.usedUpPill') : t('adm.downloadsPill', { used: l.usedDownloads, max: l.maxDownloads })}</span>{/if}
             {#if l.mode !== 'download' && l.maxFileBytes}<span class="pill">{t('adm.maxFilePill', { size: fmtBytes(l.maxFileBytes) })}</span>{/if}
             <div class="muted">{l.rootName}{l.subpath ? ' / ' + l.subpath : ''} · {t('adm.expires', { when: expiry(l) })}
               {#if l.rateKbps} · {fmtBytes(l.rateKbps * 1024)}/s{/if}
@@ -478,6 +479,10 @@
             <label>{t('adm.quota')} <input type="text" size="6" bind:value={edit.maxMiB} /></label>
             <label>{t('adm.speed')} <input type="text" size="6" bind:value={edit.rateKbps} /></label>
           </div>
+          {#if edit.mode !== 'upload'}
+            <div class="row"><label>{t('adm.maxDownloads')} <input type="text" size="6" bind:value={edit.maxDownloads} /></label>
+              <span class="muted grow">{t('adm.maxDownloadsHelp')}</span></div>
+          {/if}
           <div class="row"><label class="grow">{t('adm.message')} <textarea rows="3" maxlength="2000" bind:value={edit.message} placeholder={t('adm.messagePlaceholder')}></textarea>
               <span class="muted">{t('adm.messageHelp')}</span></label></div>
           {#if edit.mode !== 'download'}
@@ -558,6 +563,10 @@
           <label>{t('adm.quota')} <input type="text" size="6" bind:value={form.maxMiB} /></label>
           <label>{t('adm.speed')} <input type="text" size="6" bind:value={form.rateKbps} /></label>
         </div>
+        {#if form.mode !== 'upload'}
+          <div class="row"><label>{t('adm.maxDownloads')} <input type="text" size="6" bind:value={form.maxDownloads} /></label>
+            <span class="muted grow">{t('adm.maxDownloadsHelp')}</span></div>
+        {/if}
         <div class="row"><label class="grow">{t('adm.message')} <textarea rows="3" maxlength="2000" bind:value={form.message} placeholder={t('adm.messagePlaceholder')}></textarea>
             <span class="muted">{t('adm.messageHelp')}</span></label></div>
         {#if form.mode !== 'download'}

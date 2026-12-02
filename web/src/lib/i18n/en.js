@@ -547,4 +547,17 @@ export default {
   'dl.manual': 'The clipboard is not available here. Select the text above and copy it.',
   'dl.close': 'Close',
   'ev.download_direct': 'downloaded (direct link)',
+
+  // ---- download limits and one-time links ---------------------------------------------------------------------------
+  'err.downloadLimit': 'This link has reached its download limit.',
+  'pub.downloadsLeft': '{left} of {max} downloads left',
+  'pub.oneTime': 'This link works for one download.',
+  'pub.noneLeft': 'This link has no downloads left.',
+  'adm.maxDownloads': 'Download limit (files, 0 = none)',
+  'adm.maxDownloadsHelp': 'A one-time link is a limit of 1. Previews, folder ZIPs and direct links are switched off on a limited link, so that every download is counted.',
+  'adm.downloadsPill': 'downloads {used}/{max}',
+  'adm.usedUpPill': 'limit reached',
+  'edit.changed.download limit': 'download limit',
+  'edit.err.downloads': 'The download limit must be a whole number of files (0 for none).',
+  'inv.downloads': { one: 'This link works for {n} download.', other: 'This link works for {n} downloads.' },
 }

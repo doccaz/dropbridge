@@ -35,7 +35,7 @@ describe('the catalogs', () => {
   it('do not simply copy English where the words differ', () => {
     const same = Object.keys(en).filter((k) => !plural(en[k]) && en[k] === ptBR[k] && /[a-z]{4,}/i.test(en[k]))
     // names that are the same in both languages are fine; anything else is a forgotten translation
-    const allowed = new Set(['pub.sha', 'pub.zip', 'tr.amount', 'fmt.eta.s', 'fmt.eta.dh', 'fmt.rel.min', 'fmt.rel.h', 'adm.linkPill', 'ev.file_hash', 'about.commit', 'net.tab.compose', 'net.tab.kubernetes', 'fm.linkFallback', 'dl.link'])
+    const allowed = new Set(['pub.sha', 'pub.zip', 'tr.amount', 'fmt.eta.s', 'fmt.eta.dh', 'fmt.rel.min', 'fmt.rel.h', 'adm.linkPill', 'ev.file_hash', 'about.commit', 'net.tab.compose', 'net.tab.kubernetes', 'fm.linkFallback', 'dl.link', 'adm.downloadsPill'])
     expect(same.filter((k) => !allowed.has(k))).toEqual([])
   })
 })

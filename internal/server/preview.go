@@ -41,6 +41,10 @@ func (p *public) preview(w http.ResponseWriter, r *http.Request, s *session) {
 		http.Error(w, "this link does not allow downloads", http.StatusForbidden)
 		return
 	}
+	if s.link.MaxDownloads > 0 { // a preview serves the whole file, which a download limit must be able to count
+		http.Error(w, "previews are not available on a link with a download limit", http.StatusForbidden)
+		return
+	}
 	rel := r.URL.Query().Get("path")
 	name := rel[strings.LastIndex(rel, "/")+1:]
 	ct, ok := previewType(name)
