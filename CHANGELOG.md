@@ -11,6 +11,9 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
   parallel uploads cannot all pass. The disk is read through a bounded, cached probe, so a dropped network mount cannot
   hang an upload start (it fails open) or the Network shares tab. Customers never see sizes.
 - The admin page shows free space for each shared folder and warns when uploads are being refused.
+- Notifications: a webhook (Slack, Discord, ntfy or generic JSON) is told about uploads (batched per link), a link's first
+  opening, a full upload quota and low disk space. The address is a secret and is never stored, returned or logged; link
+  tokens are never sent; customer file names are neutralised per format. The admin page shows the status and can send a test.
 - Docs: what to do when a network mount hangs (lazy unmount on the host, and why dropbridge does not do it).
 
 ## [0.3.0] - 2026-12-02

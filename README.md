@@ -85,6 +85,8 @@ name that is not on its list.
 | `--public-addr` | `DROPBRIDGE_PUBLIC_ADDR` | `:8080` |
 | `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
 | `--min-free-mb` | `DROPBRIDGE_MIN_FREE_MB` | 1024 (refuse uploads that leave less free; 0 = off) |
+| `--notify-url` | `DROPBRIDGE_NOTIFY_URL` | none (a webhook; a secret, so use the variable) |
+| `--notify-format` | `DROPBRIDGE_NOTIFY_FORMAT` | `auto` (`slack`, `discord`, `ntfy` or `json`) |
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
 | `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
 | `--public-url` | `DROPBRIDGE_PUBLIC_URL` | none (e.g. `https://files.example.org`: the address customers use; the admin UI builds copied links from it and you can change it there) |
@@ -147,6 +149,24 @@ dropbridge does not do this itself, on purpose: it would need extra privileges, 
 path is an empty local folder, so uploads would silently land on the server's own disk and be hidden when the share returns.
 Stop or pause the links that use the share first. For shares that mostly serve downloads, the NFS options `soft,timeo=100,retrans=3`
 make calls fail after a bounded time instead of waiting forever; the price is that a write can fail in the middle.
+
+## Notifications
+
+Set `DROPBRIDGE_NOTIFY_URL` to a webhook and dropbridge tells you when files arrive, when a link is opened for the first
+time, when a link's upload quota is used up and when the disk is too full to accept uploads. Slack, Discord and
+[ntfy](https://ntfy.sh) addresses are recognised, anything else gets a small JSON document (`event`, `link`, `files`,
+`count`, `bytes`, `time`, `text`). The admin page shows whether it is on and has a **Send a test** button.
+
+- **The address is a secret**: Slack and Discord put a token in it. It is read from the environment (a flag would show in
+  the process list), never stored in the database, never returned by the API and never written to a log; delivery errors
+  are logged without it.
+- **Never in a message**: a link's address or token. Messages carry the link's label, file names and sizes.
+- **File names come from customers**, so each format neutralises them: Slack text is escaped (no `<!channel>`), Discord
+  messages disable all mentions, and control characters and line breaks are removed everywhere.
+- **It cannot slow a transfer**: delivery is asynchronous with a short timeout, the queue is bounded and drops when full, and
+  a folder of 500 files is one message (uploads are gathered for ten seconds per link). A restart sends what is waiting.
+- "First opened" is remembered in the database, so it is announced once, also across restarts. "Quota full" and "disk low"
+  are announced once each time the condition starts, not once per refused upload.
 
 ## Changing a share after it exists
 

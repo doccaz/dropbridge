@@ -2,6 +2,8 @@ package store
 
 import (
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -249,5 +251,50 @@ func TestUpdateLinkRefusesWhatCreateRefuses(t *testing.T) {
 	after, _, _ := s.LinkByID(lro.ID)
 	if after.Mode != ModeDownload {
 		t.Fatalf("a refused update must change nothing: %+v", after)
+	}
+}
+
+func TestMarkOpenedIsTrueExactlyOnce(t *testing.T) {
+	s := open(t)
+	r := mkRoot(t, s, "docs", false)
+	l, _ := s.CreateLink(NewLink{Token: "t1", RootID: r.ID, Mode: ModeBoth})
+	other, _ := s.CreateLink(NewLink{Token: "t2", RootID: r.ID, Mode: ModeBoth})
+	var firsts int32
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ { // parallel first visits: only one may be "first"
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if first, err := s.MarkOpened(l.ID, time.Unix(1_700_000_000, 0)); err != nil {
+				t.Error(err)
+			} else if first {
+				atomic.AddInt32(&firsts, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if firsts != 1 {
+		t.Fatalf("%d callers were told they were first", firsts)
+	}
+	if first, _ := s.MarkOpened(other.ID, time.Unix(1_700_000_001, 0)); !first {
+		t.Fatal("another link has its own first visit")
+	}
+	if first, _ := s.MarkOpened(l.ID, time.Unix(1_700_000_002, 0)); first {
+		t.Fatal("it is persistent: a later visit is not the first")
+	}
+}
+
+func TestMigrationV6DoesNotAnnounceOldLinksAsNew(t *testing.T) {
+	// a link that was opened before the upgrade must not report "first opened" again afterwards
+	s := open(t)
+	r := mkRoot(t, s, "docs", false)
+	l, _ := s.CreateLink(NewLink{Token: "t1", RootID: r.ID, Mode: ModeBoth})
+	s.AddAudit(AuditEvent{Time: time.Unix(1_600_000_000, 0), LinkID: l.ID, Event: "session_start"})
+	s.db.Exec(`UPDATE links SET opened_at=0`)
+	if err := backfillOpened(s.db); err != nil {
+		t.Fatal(err)
+	}
+	if first, _ := s.MarkOpened(l.ID, time.Now()); first {
+		t.Fatal("this link was opened before")
 	}
 }

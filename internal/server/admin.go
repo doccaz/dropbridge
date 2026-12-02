@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/doccaz/dropbridge/internal/notify"
 	"github.com/doccaz/dropbridge/internal/safefs"
 	"github.com/doccaz/dropbridge/internal/store"
 	"github.com/doccaz/dropbridge/internal/throttle"
@@ -48,6 +50,7 @@ type AdminConfig struct {
 	TrashKeepDays int                                   // how long deleted items stay recoverable; 0 means 7
 	Mounts        MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
 	Space         func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
+	Notify        *notify.Notifier                      // optional: status and test endpoints for the webhook
 	MinFree       int64                                 // the upload guard's margin in bytes (0: off); the disk page warns at it
 }
 
@@ -82,6 +85,8 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.Handle("GET /api/roots", a.auth(a.listRoots))
 	mux.Handle("GET /api/disk", a.auth(a.disk))
+	mux.Handle("GET /api/notify", a.auth(a.notifyStatus))
+	mux.Handle("POST /api/notify/test", a.auth(a.notifyTest))
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
 	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
 	mux.Handle("GET /api/browse", a.auth(a.browse))
@@ -311,4 +316,24 @@ func (a *admin) disk(w http.ResponseWriter, r *http.Request) {
 		out = append(out, rv{root.ID, root.Name, total, free, a.MinFree > 0 && total > 0 && free <= a.MinFree})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"minFreeBytes": a.MinFree, "roots": out})
+}
+
+// notifyStatus says whether notifications are on and which format they use. The address is a secret (it carries
+// the Slack or Discord token), so it is not part of any response.
+func (a *admin) notifyStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.Notify != nil, "format": a.Notify.Describe()})
+}
+
+func (a *admin) notifyTest(w http.ResponseWriter, r *http.Request) {
+	if a.Notify == nil {
+		http.Error(w, "notifications are not configured", http.StatusConflict)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	if err := a.Notify.Send(ctx, notify.Event{Kind: notify.Test}); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway) // Send's errors never contain the address
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

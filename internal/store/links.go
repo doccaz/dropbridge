@@ -293,3 +293,13 @@ func (s *Store) UpdateLink(id int64, u LinkUpdate) (Link, error) {
 	}
 	return l, tx.Commit()
 }
+
+// MarkOpened records the link's first visit. It reports true for exactly one caller, however many arrive at once.
+func (s *Store) MarkOpened(id int64, at time.Time) (bool, error) {
+	res, err := s.db.Exec(`UPDATE links SET opened_at=? WHERE id=? AND opened_at=0`, at.Unix(), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}

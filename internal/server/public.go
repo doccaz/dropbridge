@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/doccaz/dropbridge/internal/auth"
 	"github.com/doccaz/dropbridge/internal/files"
+	"github.com/doccaz/dropbridge/internal/notify"
 	"github.com/doccaz/dropbridge/internal/store"
 	"github.com/doccaz/dropbridge/internal/throttle"
 	"github.com/doccaz/dropbridge/internal/transfer"
@@ -59,12 +61,16 @@ type PublicConfig struct {
 	// holding a path. Both default to the real thing; tests replace them.
 	Space  func(path string) (total, free int64, ok bool)
 	Device func(path string) uint64
+	// Notify tells the administrator what happens (nil: nothing is sent).
+	Notify *notify.Notifier
 }
 
 type public struct {
 	PublicConfig
 	idle   http.Handler
-	diskMu sync.Mutex // makes "is there room" and "reserve it" one step across parallel upload starts
+	onceMu sync.Mutex
+	once   map[string]bool // alarms already raised and not yet cleared: one notification per crossing
+	diskMu sync.Mutex      // makes "is there room" and "reserve it" one step across parallel upload starts
 }
 
 func NewPublic(c PublicConfig) http.Handler {
@@ -382,6 +388,11 @@ func (p *public) startSession(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Attempts.Success(ip)
 	p.audit(r, l.ID, "session_start", "", 0)
+	if first, err := p.Store.MarkOpened(l.ID, p.Now()); err != nil {
+		log.Printf("mark opened: %v", err)
+	} else if first {
+		p.Notify.Notify(notify.Event{Kind: notify.FirstOpen, LinkID: l.ID, Link: l.Label})
+	}
 	p.issue(w, r, l)
 	s := &session{link: l, root: root}
 	writeJSON(w, http.StatusOK, p.meOf(s))
@@ -509,18 +520,28 @@ func (p *public) uploadInit(w http.ResponseWriter, r *http.Request, s *session) 
 	}
 	p.diskMu.Lock()
 	defer p.diskMu.Unlock()
+	diskKey := "disk:" + filepath.Join(s.root.Path, s.link.Subpath)
 	if !p.enoughRoom(s, in.Size) {
+		if p.raise(diskKey) {
+			p.Notify.Notify(notify.Event{Kind: notify.LowDisk, Detail: s.root.Name})
+		}
 		http.Error(w, msgServerFull, http.StatusInsufficientStorage)
 		return
 	}
+	p.clear(diskKey)
+	quotaKey := "quota:" + strconv.FormatInt(s.link.ID, 10)
 	if err := p.Store.ReserveBytes(s.link.ID, in.Size); err != nil {
 		if errors.Is(err, store.ErrQuota) {
+			if p.raise(quotaKey) {
+				p.Notify.Notify(notify.Event{Kind: notify.QuotaFull, LinkID: s.link.ID, Link: s.link.Label})
+			}
 			http.Error(w, "upload quota exceeded", http.StatusRequestEntityTooLarge)
 			return
 		}
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	p.clear(quotaKey)
 	sp, err := s.space()
 	if err != nil {
 		p.Store.ReleaseBytes(s.link.ID, in.Size)
@@ -632,6 +653,7 @@ func (p *public) uploadComplete(w http.ResponseWriter, r *http.Request, s *sessi
 	}
 	p.Store.DeleteUpload(u.ID) // bytes stay counted against the quota
 	p.audit(r, s.link.ID, "upload_complete", final, u.Size)
+	p.Notify.Notify(notify.Event{Kind: notify.Upload, LinkID: s.link.ID, Link: s.link.Label, Names: []string{final}, Count: 1, Bytes: u.Size})
 	writeJSON(w, http.StatusOK, map[string]any{"name": final, "size": u.Size})
 }
 
@@ -755,4 +777,25 @@ func SweepUploads(ctx context.Context, st *store.Store, before time.Time) (int, 
 		}
 	}
 	return n, nil
+}
+
+// raise records that an alarm is on and reports whether it just came on (true) or already was (false), so a
+// condition that refuses hundreds of requests is announced once. clear switches it off again.
+func (p *public) raise(key string) bool {
+	p.onceMu.Lock()
+	defer p.onceMu.Unlock()
+	if p.once == nil {
+		p.once = map[string]bool{}
+	}
+	if p.once[key] {
+		return false
+	}
+	p.once[key] = true
+	return true
+}
+
+func (p *public) clear(key string) {
+	p.onceMu.Lock()
+	delete(p.once, key)
+	p.onceMu.Unlock()
 }

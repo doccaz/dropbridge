@@ -21,6 +21,7 @@
   }
   let roots = $state([])
   let disk = $state(null)
+  let notifyInfo = $state(null)
   let links = $state([])
   let globalKbps = $state(0)
   let globalInput = $state('0')
@@ -109,6 +110,7 @@
       closing = await api('GET', '/api/closing').catch(() => null)
       netShares = await api('GET', '/api/network-shares').catch(() => null)
       disk = await api('GET', '/api/disk').catch(() => null)
+      notifyInfo = await api('GET', '/api/notify').catch(() => null)
       publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
       publicInput = publicUrl
       if (showAudit) await loadAudit(false)
@@ -149,6 +151,11 @@
       say('Bandwidth limit updated.')
       await refresh()
     }
+  }
+
+  async function testNotify() {
+    const ok = await guard(() => api('POST', '/api/notify/test'))
+    if (ok) say('Test notification sent.')
   }
 
   // ---- folders -------------------------------------------------------------------
@@ -574,6 +581,18 @@
         <button onclick={saveGlobal}>Apply</button>
       </div>
       <p class="muted">Applies immediately to running transfers. Currently {globalKbps ? fmtBytes(globalKbps * 1024) + '/s' : 'unlimited'}.</p>
+    </div>
+
+    <h2>Notifications</h2>
+    <div class="card">
+      {#if notifyInfo?.enabled}
+        <div class="row wrap">
+          <p class="grow">On, sending to a <strong>{notifyInfo.format}</strong> webhook: uploads (one message per batch), a link opened for the first time, a full quota, low disk space.</p>
+          <button onclick={testNotify}>Send a test</button>
+        </div>
+      {:else}
+        <p class="muted">Off. Set <code>DROPBRIDGE_NOTIFY_URL</code> to a Slack, Discord, ntfy or JSON webhook and restart. The address is a secret, so it is set there and never shown on this page.</p>
+      {/if}
     </div>
   {/if}
 </main>

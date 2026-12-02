@@ -100,6 +100,17 @@ var migrations = []string{
 		deleted_at INTEGER NOT NULL
 	);
 	CREATE INDEX trash_root ON trash(root_path, deleted_at);`,
+	// v6: when a link was first opened, so "first opened" is announced once and survives restarts. Links that were
+	// opened before this version get their first recorded visit, not 0, so they are not announced as new.
+	`ALTER TABLE links ADD COLUMN opened_at INTEGER NOT NULL DEFAULT 0;` + backfillOpenedSQL,
+}
+
+const backfillOpenedSQL = `UPDATE links SET opened_at = (SELECT MIN(ts) FROM audit WHERE link_id = links.id AND event = 'session_start')
+	WHERE EXISTS (SELECT 1 FROM audit WHERE link_id = links.id AND event = 'session_start');`
+
+func backfillOpened(db *sql.DB) error {
+	_, err := db.Exec(backfillOpenedSQL)
+	return err
 }
 
 func Open(path string) (*Store, error) {
