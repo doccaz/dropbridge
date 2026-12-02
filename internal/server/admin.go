@@ -43,9 +43,13 @@ type AdminConfig struct {
 	Throttle     *throttle.Group    // optional: enables the global bandwidth setting
 	Gate         *Gate              // optional: enables the closing-time controls
 	Now          func() time.Time   // test hook; defaults to time.Now
+	About        AboutInfo          // version, commit and build time shown on the About page
 }
 
-type admin struct{ AdminConfig }
+type admin struct {
+	AdminConfig
+	startedAt time.Time
+}
 
 func NewAdmin(c AdminConfig) http.Handler { return newAdmin(c).handler() }
 
@@ -53,7 +57,7 @@ func newAdmin(c AdminConfig) *admin {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &admin{c}
+	return &admin{AdminConfig: c, startedAt: c.Now()}
 }
 
 // audit records an admin action. Admin requests come from the operator, so the peer address is logged as is.
@@ -78,6 +82,8 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/settings", a.auth(a.getSettings))
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/audit", a.auth(a.listAudit))
+	mux.Handle("GET /api/about", a.auth(a.about))
+	mux.Handle("GET /api/about/licenses", a.auth(a.licenses))
 	mux.Handle("GET /api/public-url", a.auth(a.getPublicURL))
 	mux.Handle("PUT /api/public-url", a.auth(a.putPublicURL))
 	mux.Handle("GET /api/closing", a.auth(a.getClosing))

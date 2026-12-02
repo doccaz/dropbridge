@@ -16,3 +16,10 @@ export async function api(method, path, body) {
   if (!res.ok) throw new ApiError(res.status, (await res.text()).trim() || res.statusText)
   return res.status === 204 ? null : res.json()
 }
+
+/** GET a plain-text document (the licences). */
+export async function apiText(path) {
+  const res = await fetch(path, { headers: { Authorization: 'Bearer ' + getToken() } })
+  if (!res.ok) throw new ApiError(res.status, (await res.text()).trim() || res.statusText)
+  return res.text()
+}

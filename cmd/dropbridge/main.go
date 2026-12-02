@@ -139,7 +139,8 @@ func main() {
 	}
 
 	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
-	admin := server.NewAdmin(server.AdminConfig{Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
+	commit, built := buildInfo()
+	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
 		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})
 
 	bg, cancelBG := context.WithCancel(context.Background())

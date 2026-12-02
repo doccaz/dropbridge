@@ -2,6 +2,7 @@
   import { api, ApiError, getToken, setToken } from '../lib/api.js'
   import { fmtBytes, modeLabel, fmtDateTime } from '../lib/format.js'
   import { setupSteps } from '../lib/checklist.js'
+  import About from './About.svelte'
   import Theme from '../lib/Theme.svelte'
   import { editState, editBody } from '../lib/linkedit.js'
 
@@ -33,6 +34,15 @@
   // link form
   let form = $state(null)
   let edit = $state(null) // the edit-link form, or null
+  let view = $state(location.hash === '#about' ? 'about' : 'shares') // shares | about
+  const show = (v) => {
+    view = v
+    history.replaceState(null, '', v === 'about' ? '#about' : location.pathname)
+  }
+  window.addEventListener('hashchange', () => (view = location.hash === '#about' ? 'about' : 'shares')) // links and the back button
+  $effect(() => {
+    document.title = view === 'about' ? 'About · dropbridge admin' : 'dropbridge admin'
+  })
   let copiedId = $state(0) // the link whose Copy button just worked
   let hideSetup = $state(localStorage.getItem('dropbridge.hideSetup') === '1')
   const setup = $derived(setupSteps({ roots, links, publicUrl }))
@@ -241,6 +251,12 @@
   <header>
     <img src="/logo.svg" alt="" />
     <h1 class="grow">dropbridge admin</h1>
+    {#if authed}
+      <nav class="tabs" aria-label="Sections">
+        <button class="quiet" aria-current={view === 'shares' ? 'page' : undefined} onclick={() => show('shares')}>Shares</button>
+        <button class="quiet" aria-current={view === 'about' ? 'page' : undefined} onclick={() => show('about')}>About</button>
+      </nav>
+    {/if}
     <Theme />
     {#if authed}<button onclick={logout}>Sign out</button>{/if}
   </header>
@@ -260,6 +276,8 @@
         <button class="primary" disabled={!tokenInput.trim()}>Sign in</button>
       </div>
     </form>
+  {:else if view === 'about'}
+    <About onerror={(m) => (error = m)} />
   {:else}
     {#if !setup.complete && !hideSetup}
       <section class="card setup" aria-labelledby="setup-h">

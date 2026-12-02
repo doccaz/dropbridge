@@ -136,6 +136,21 @@ dialog.preview pre { margin: 0; padding: var(--s-4); width: 100%; align-self: st
 .toast { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-2) }
 .toast.err { border-color: var(--danger); color: var(--danger) }
 
+nav.tabs { display: flex; gap: var(--s-1) }
+nav.tabs button[aria-current=page] { background: var(--accent-soft); font-weight: 600 }
+.aboutHead { display: flex; gap: var(--s-4); align-items: flex-start }
+.aboutHead img { flex: none; border-radius: var(--r) }
+.aboutHead h2 { margin: 0 0 var(--s-1) }
+.aboutHead p { margin: 0 }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s-1) var(--s-4); margin: var(--s-4) 0 }
+dl.facts dt { color: var(--muted) }
+dl.facts dd { margin: 0; overflow-wrap: anywhere }
+dl.facts code { font-family: var(--mono) }
+.about .links { padding-left: var(--s-5); margin: 0 0 var(--s-3) }
+.about .links li { margin: 0 }
+.about .links a { display: inline-flex; align-items: center; min-height: var(--control-sm) }
+pre.licenses { max-height: 24rem; overflow: auto; margin: var(--s-3) 0 0; padding: var(--s-3); font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r) }
+
 /* ---- admin: rows ---- */
 .when { min-width: 11em }
 /* form rows: a label sits above its field, fields wrap on narrow screens, and a label that grows is never clipped */
