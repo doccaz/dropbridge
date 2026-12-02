@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
+
+## [0.2.0] - 2026-12-02
+
+### Added
+- **Edit a share after it is made**: name, mode, password, expiry, upload quota and speed limit, without a new link. A mode
+  or speed change applies at once; setting, changing or removing the password signs out everyone who was inside.
+- **A file manager in the admin** ("Browse files" on a shared folder): new folder, rename, move, and delete into a trash with
+  an Undo toast and a Trash panel; items are removed after `--trash-days` (7). Nothing is ever overwritten, read-only
+  shares cannot be changed, and renaming, moving or deleting a folder that a live link points into asks first. The
+  folder picker can make a folder, so a share can be created on an empty volume.
+- **Selectable colour scheme** (System, Light, Dark) on both pages.
+- **Customer page**: file-type icons, modified dates, a filter box and sort, a transfer tray that collapses and sits along
+  the bottom edge on phones, progress bars with roles and a live region that announces finished, failed and canceled
+  transfers, the project, share name and expiry in the header and tab title, and a "Powered by dropbridge" line.
+- **Admin**: a first-run checklist, toasts instead of a line at the top of the page, rows that wrap on a phone, a public
+  address setting for copied links, and an **About** page with the version, commit, platform, licence and credits.
+- Favicon, apple-touch icon, theme colour; `dropbridge --version`; the licence texts are embedded in the binary.
+- Docs: design notes, UX evaluation and overhaul plan, roadmap, security policy, contributing guide.
+
+### Changed
+- The admin's audit log records who did it (the actor), and every file action goes through one permission check
+  (`files.browse`, `.create`, `.rename`, `.move`, `.delete`, `.restore`, `.purge`).
+- A link opened while the share is closed shows the same card as every other state (still HTTP 410).
+- Dates in the admin read "2 Dec 2026, 21:27"; controls have one minimum size and one focus ring.
+- A fresh volume's `lost+found` folder is no longer listed to customers.
+
+### Fixed
+- Input fields that were clipped to an ellipsis (the Bandwidth limit, the link label).
+
+### Upgrading
+- The database migrates itself to schema version 5 on first start (audit actor, trash records). Going back to an older
+  version afterwards is not supported; keep a copy of the data folder if you may want to.
+- New flag `--trash-days` / `DROPBRIDGE_TRASH_DAYS`. Sessions opened before the upgrade end once.
+
+## [0.1.0] - 2026-12-02
+
+First tagged release.
+
+- Link-only access with optional passwords, per-link mode, sub-folder, expiry, quota and speed limit; a separate admin
+  listener with a bearer token.
+- Resumable, parallel, chunked uploads and parallel downloads (Chromium and Firefox), chunk sizes chosen so that every
+  request stays under Cloudflare Free's body cap and timeout, honest progress that counts only what the server
+  confirmed, pause and resume, whole-file SHA-256 after upload, ZIP download of a folder, file previews.
+- Bandwidth control per link and for the whole server, a closing time, an activity log.
+- One static binary with the UI embedded, a distroless container, a compose file with a Cloudflare tunnel, and a
+  Kubernetes manifest.
+- Apache-2.0 licence, NOTICE and third-party licences.
