@@ -34,16 +34,18 @@ func HashToken(tok string) string {
 }
 
 type AdminConfig struct {
-	Store        *store.Store
-	Parent       string   // only directories beneath this can become roots
-	TokenHash    string   // HashToken of the admin token
-	AllowedHosts []string // extra Host header values accepted (default: loopback only)
-	UI           http.Handler
-	OnRevoke     func(linkID int64) // optional: called after a link is revoked
-	Throttle     *throttle.Group    // optional: enables the global bandwidth setting
-	Gate         *Gate              // optional: enables the closing-time controls
-	Now          func() time.Time   // test hook; defaults to time.Now
-	About        AboutInfo          // version, commit and build time shown on the About page
+	Store         *store.Store
+	Parent        string   // only directories beneath this can become roots
+	TokenHash     string   // HashToken of the admin token
+	AllowedHosts  []string // extra Host header values accepted (default: loopback only)
+	UI            http.Handler
+	OnRevoke      func(linkID int64) // optional: called after a link is revoked
+	Throttle      *throttle.Group    // optional: enables the global bandwidth setting
+	Gate          *Gate              // optional: enables the closing-time controls
+	Now           func() time.Time   // test hook; defaults to time.Now
+	About         AboutInfo          // version, commit and build time shown on the About page
+	Authorizer    Authorizer         // who may change files; nil allows the one administrator everything
+	TrashKeepDays int                // how long deleted items stay recoverable; 0 means 7
 }
 
 type admin struct {
@@ -66,7 +68,7 @@ func (a *admin) audit(r *http.Request, linkID int64, event, detail string, bytes
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if err := a.Store.AddAudit(store.AuditEvent{Time: a.Now(), LinkID: linkID, IP: host, Event: event, Detail: detail, Bytes: bytes}); err != nil {
+	if err := a.Store.AddAudit(store.AuditEvent{Time: a.Now(), LinkID: linkID, IP: host, Event: event, Detail: detail, Bytes: bytes, Actor: a.actor(r).ID}); err != nil {
 		log.Printf("audit: %v", err)
 	}
 }
@@ -82,6 +84,7 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/settings", a.auth(a.getSettings))
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/audit", a.auth(a.listAudit))
+	a.registerFileRoutes(mux)
 	mux.Handle("GET /api/about", a.auth(a.about))
 	mux.Handle("GET /api/about/licenses", a.auth(a.licenses))
 	mux.Handle("GET /api/public-url", a.auth(a.getPublicURL))

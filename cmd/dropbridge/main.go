@@ -30,6 +30,13 @@ func env(key, def string) string {
 	return def
 }
 
+func envInt(key string, def int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil && n > 0 {
+		return n
+	}
+	return def
+}
+
 func envDuration(key string) time.Duration {
 	d, _ := time.ParseDuration(os.Getenv(key))
 	return d
@@ -49,6 +56,7 @@ func main() {
 		uploadTTL  = flag.Duration("upload-ttl", 24*time.Hour, "discard unfinished uploads idle for longer than this")
 		closeAfter = flag.Duration("close-after", envDuration("DROPBRIDGE_CLOSE_AFTER"), "stop serving customers this long after FIRST start (e.g. 72h); later restarts keep the deadline; change it in the admin UI")
 		publicURL  = flag.String("public-url", env("DROPBRIDGE_PUBLIC_URL", ""), "address customers use, e.g. https://files.example.org; the admin UI builds copied links from it (can be changed there)")
+		trashDays  = flag.Int("trash-days", envInt("DROPBRIDGE_TRASH_DAYS", 7), "how many days what the administrator deletes stays recoverable in the share's trash")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 		showVer    = flag.Bool("version", false, "print the version, project address and licence, then exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
@@ -140,7 +148,7 @@ func main() {
 
 	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
 	commit, built := buildInfo()
-	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
+	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
 		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})
 
 	bg, cancelBG := context.WithCancel(context.Background())
@@ -158,6 +166,11 @@ func main() {
 				log.Printf("sweep: %v", err)
 			} else if n > 0 {
 				log.Printf("sweep: discarded %d abandoned uploads", n)
+			}
+			if n, err := server.PurgeExpiredTrash(bg, st, time.Now().AddDate(0, 0, -*trashDays)); err != nil {
+				log.Printf("trash sweep: %v", err)
+			} else if n > 0 {
+				log.Printf("sweep: deleted %d items that had been in the trash for more than %d days", n, *trashDays)
 			}
 			if err := st.TrimAudit(keepAuditEvents); err != nil {
 				log.Printf("audit trim: %v", err)
