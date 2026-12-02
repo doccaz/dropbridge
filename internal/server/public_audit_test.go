@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,7 @@ func TestClosedGateBlocksPublicButNotHealth(t *testing.T) {
 			t.Fatal(err)
 		}
 		c.Gate = g
+		c.UI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<div id=app>THE APP</div>")) })
 	})
 	e.link("tok-g", store.ModeBoth, nil)
 	c := e.client()
@@ -154,8 +156,10 @@ func TestClosedGateBlocksPublicButNotHealth(t *testing.T) {
 	if w := c.login("tok-g", ""); w.Code != 503 {
 		t.Fatalf("new sessions must be refused: %d", w.Code)
 	}
-	if w := c.do("GET", "/s/tok-g", nil, nil); w.Code != 410 {
-		t.Fatalf("link page: %d", w.Code)
+	// the link page keeps its 410 for non-browser clients, but a person gets the app, which explains it in a card
+	// (a bare line of text was the only unstyled page a customer could meet)
+	if w := c.do("GET", "/s/tok-g", nil, nil); w.Code != 410 || !strings.Contains(w.Body.String(), "THE APP") {
+		t.Fatalf("link page: %d %q", w.Code, w.Body)
 	}
 	if w := c.do("PUT", "/api/uploads/x/0", strings.NewReader("a"), nil); w.Code != 503 {
 		t.Fatalf("uploads: %d", w.Code)

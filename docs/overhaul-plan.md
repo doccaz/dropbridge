@@ -16,9 +16,10 @@ beyond Svelte, no icon font; icons are small inline SVGs.
 
 ## Phases
 
-### Phase 1 — Fixes that do not depend on a new look
+### Phase 1 — Fixes that do not depend on a new look (done 2026-12-01)
 
 Small, test-first changes to behaviour and layout. Each one is committed on its own and re-measured.
+Results are in "Phase 1 results" below.
 
 | Task | Finding | Done when |
 |---|---|---|
@@ -63,6 +64,21 @@ Small, test-first changes to behaviour and layout. Each one is committed on its 
 - About page in the admin: name, logo, version and commit via `-ldflags`, licence, links.
 - Name and logo shown subtly on the customer page.
 - Final re-run of the whole matrix; record before/after numbers in the evaluation document.
+
+#### Phase 1 results (re-measured with `tools/ux/phase1-check.py`, Chrome, same data as the evaluation)
+
+| Finding | Before | After |
+|---|---|---|
+| #1 progress on a 100 KiB/s link, 2.1 MiB file | "2.1 MiB / 2.1 MiB", no ETA, at 4 s of a 22 s transfer | "0 B of 2.1 MiB confirmed · 2.1 MiB in transit", "waiting for the server…"; bar solid part 0%, light part 100%; done only when the server confirms |
+| #2 file names at 320/360 px | "d…", "r…", "a-very-long-…" | every name complete, wrapping to its own line; heading "both" whole (was "b.") |
+| #3 last row hidden by the tray at 360 px | 131 px | 0 px |
+| #4 closed link page | one line of monospace text | the standard card ("closed by the sender…"), status still 410 |
+| #12 titles | no tooltips, title always "dropbridge" | name tooltips, "<label> · dropbridge" |
+| #13 ended session header | stale label, Copy link, badge | plain "dropbridge" header |
+
+Not changed on purpose: the tray is still a floating panel (Phase 3 turns it into a bottom bar), buttons are still small
+(Phase 2), and a single-chunk upload on a very slow link still shows no ETA until the server confirms (the honest state;
+smaller chunks on slow links would help and is a separate protocol question).
 
 ## Decisions to make before Phase 3 (not blocking Phase 1)
 

@@ -103,12 +103,36 @@ func (p *public) gated(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "closed"})
 				return
 			case strings.HasPrefix(r.URL.Path, "/s/"):
-				http.Error(w, "This share has been closed.", http.StatusGone)
+				if p.UI == nil || r.Method != http.MethodGet {
+					http.Error(w, "This share has been closed.", http.StatusGone)
+					return
+				}
+				// the status stays 410, the body is the app so a person sees the same card as at the bare address
+				p.page(&fixedStatus{ResponseWriter: w, code: http.StatusGone}, r)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// fixedStatus makes whatever handler writes the body answer with one status code.
+type fixedStatus struct {
+	http.ResponseWriter
+	code  int
+	wrote bool
+}
+
+func (f *fixedStatus) WriteHeader(int) {
+	if !f.wrote {
+		f.wrote = true
+		f.ResponseWriter.WriteHeader(f.code)
+	}
+}
+
+func (f *fixedStatus) Write(b []byte) (int, error) {
+	f.WriteHeader(0)
+	return f.ResponseWriter.Write(b)
 }
 
 // audit records an event; a failing audit write is logged but must never fail the customer's request.

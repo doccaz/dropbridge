@@ -322,15 +322,19 @@
   const totalSize = $derived(transfers.reduce((a, t) => a + t.size, 0))
   const totalDone = $derived(transfers.reduce((a, t) => a + (t.state === 'done' ? t.size : t.done), 0))
   const totalSpeed = $derived(active.reduce((a, t) => a + (t.speed || 0), 0))
+  $effect(() => {
+    document.title = phase === 'ready' && me?.label ? `${me.label} · dropbridge` : 'dropbridge'
+  })
+  let trayH = $state(0)
   const barClass = (t) => ({ done: 'done', error: 'err', paused: 'paused' })[t.state] || ''
 </script>
 
 <main>
   <header>
     <img src="/logo.svg" alt="" />
-    <h1 class="grow">{me?.label || 'dropbridge'}</h1>
-    {#if me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
-    {#if me}<span class="badge">{modeLabel(modeOf(me))}</span>{/if}
+    <h1 class="grow">{phase === 'ready' && me?.label ? me.label : 'dropbridge'}</h1>
+    {#if phase === 'ready' && me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
+    {#if phase === 'ready' && me}<span class="badge">{modeLabel(modeOf(me))}</span>{/if}
   </header>
 
   {#if phase === 'loading'}
@@ -383,11 +387,11 @@
         {#each entries as e (e.name)}
           <div class="row">
             {#if e.dir}
-              <button class="grow dir" style="text-align:left;border:0" onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
+              <button class="grow dir" title={e.name} style="text-align:left;border:0" onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
               <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file">ZIP</a>
             {:else}
-              <span class="grow">{e.name}</span>
-              <span class="muted">{fmtBytes(e.size)}</span>
+              <span class="grow name" title={e.name}>{e.name}</span>
+              <span class="muted size">{fmtBytes(e.size)}</span>
               {#if previewKind(e.name)}<button onclick={() => openPreview(e)}>Preview</button>{/if}
               <button onclick={() => download(e)}>Download</button>
             {/if}
@@ -405,7 +409,8 @@
 {/if}
 
 {#if transfers.length}
-  <aside class="tray" aria-label="Transfers">
+  <div aria-hidden="true" style="height:{trayH + 24}px"></div> <!-- keeps the last rows reachable above the fixed tray -->
+  <aside class="tray" aria-label="Transfers" bind:offsetHeight={trayH}>
     <h3>
       <span class="grow">{active.length ? `${active.length} in progress${pausedCount ? ` (${pausedCount} paused)` : ''}` : 'Transfers'} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
       {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}

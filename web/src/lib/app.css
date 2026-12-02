@@ -65,3 +65,13 @@ dialog.preview pre { margin:0; padding:1rem; width:100%; box-sizing:border-box; 
 .field input[type=text] { width:100%; box-sizing:border-box }
 .field p { margin:.35rem 0 0 }
 .bar.paused > i.sent, .bar.err > i.sent { display:none }
+
+/* Narrow screens: the heading may wrap and a file's name gets its own line, so neither is cut to a letter or two. */
+header { flex-wrap:wrap }
+header h1.grow { flex:1 1 9rem; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere }
+@media (max-width: 520px) {
+  .files .row { flex-wrap:wrap; row-gap:.4rem }
+  .files .row > .name { flex:1 1 100%; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere }
+  .files .row > .size { margin-right:auto }
+  .files .row > .dir { white-space:normal; overflow-wrap:anywhere }
+}
