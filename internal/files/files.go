@@ -127,6 +127,9 @@ func (s *Space) List(rel string) ([]Entry, error) {
 		if strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
+		if rel == "" && e.Name() == "lost+found" {
+			continue // the file system's own folder at the top of a fresh volume; never anyone's data
+		}
 		st, err := s.root.Stat(path.Join(dot(rel), e.Name())) // follows symlinks, but only inside the root
 		if err != nil || (!st.IsDir() && !st.Mode().IsRegular()) {
 			continue

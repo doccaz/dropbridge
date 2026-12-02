@@ -8,7 +8,8 @@
   import { homeUrl } from '../lib/site.js'
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
-  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta } from '../lib/format.js'
+  import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle } from '../lib/format.js'
+  import Theme from '../lib/Theme.svelte'
 
   let phase = $state('loading') // loading | password | ready | closed
   // one text for unknown, withdrawn and expired links, so the page never confirms that a link exists
@@ -322,8 +323,11 @@
   const totalSize = $derived(transfers.reduce((a, t) => a + t.size, 0))
   const totalDone = $derived(transfers.reduce((a, t) => a + (t.state === 'done' ? t.size : t.done), 0))
   const totalSpeed = $derived(active.reduce((a, t) => a + (t.speed || 0), 0))
+  let nowTick = $state(Date.now())
+  setInterval(() => (nowTick = Date.now()), 30_000)
+  const expiryText = $derived(me ? fmtExpiry(me.expiresAt, nowTick) : '')
   $effect(() => {
-    document.title = phase === 'ready' && me?.label ? `${me.label} · dropbridge` : 'dropbridge'
+    document.title = phase === 'ready' && me ? pageTitle(me.label, expiryText) : 'dropbridge'
   })
   let trayH = $state(0)
   const barClass = (t) => ({ done: 'done', error: 'err', paused: 'paused' })[t.state] || ''
@@ -332,9 +336,14 @@
 <main>
   <header>
     <img src="/logo.svg" alt="" />
-    <h1 class="grow">{phase === 'ready' && me?.label ? me.label : 'dropbridge'}</h1>
+    <div class="title grow">
+      {#if phase === 'ready' && me?.label}<div class="brand">dropbridge</div>{/if}
+      <h1>{phase === 'ready' && me?.label ? me.label : 'dropbridge'}</h1>
+      {#if phase === 'ready' && me}<div class="muted">{expiryText}</div>{/if}
+    </div>
     {#if phase === 'ready' && me?.linkPath}<button class="icon" onclick={copyLink} title="Copy the address of this link, to open it in another browser or send it on">Copy link</button>{#if linkNote}<span class="muted" role="status">{linkNote}</span>{/if}{/if}
     {#if phase === 'ready' && me}<span class="badge">{modeLabel(modeOf(me))}</span>{/if}
+    <Theme />
   </header>
 
   {#if phase === 'loading'}
@@ -387,7 +396,7 @@
         {#each entries as e (e.name)}
           <div class="row">
             {#if e.dir}
-              <button class="grow dir" title={e.name} style="text-align:left;border:0" onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
+              <button class="grow dir" title={e.name} onclick={() => load(join(cwd, e.name))}>📁 {e.name}</button>
               <a class="zip" href={zipHref(join(cwd, e.name))} download title="Download this folder as a ZIP file">ZIP</a>
             {:else}
               <span class="grow name" title={e.name}>{e.name}</span>

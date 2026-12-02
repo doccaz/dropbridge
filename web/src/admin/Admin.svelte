@@ -1,6 +1,7 @@
 <script>
   import { api, ApiError, getToken, setToken } from '../lib/api.js'
   import { fmtBytes, modeLabel } from '../lib/format.js'
+  import Theme from '../lib/Theme.svelte'
 
   let authed = $state(!!getToken())
   let tokenInput = $state('')
@@ -201,6 +202,7 @@
   <header>
     <img src="/logo.svg" alt="" />
     <h1 class="grow">dropbridge admin</h1>
+    <Theme />
     {#if authed}<button onclick={logout}>Sign out</button>{/if}
   </header>
 
@@ -279,7 +281,8 @@
     {#if form}
       <h2>New link for “{form.rootName}”</h2>
       <form class="card" onsubmit={(e) => { e.preventDefault(); createLink() }}>
-        <div class="row"><label class="grow">Label <input type="text" style="width:100%" bind:value={form.label} maxlength="100" placeholder="e.g. ACME – logs" /></label></div>
+        <div class="row"><label class="grow">Label <input type="text" bind:value={form.label} maxlength="100" placeholder="e.g. ACME – logs" />
+            <span class="muted">Shown to the customer as the name of the share, with the project name and the expiry.</span></label></div>
         <div class="row">
           <label>Mode
             <select bind:value={form.mode}>
@@ -288,7 +291,7 @@
               <option value="both" disabled={form.readOnly}>Upload and download</option>
             </select>
           </label>
-          <label class="grow">Sub-folder (optional) <input type="text" style="width:100%" bind:value={form.subpath} placeholder="e.g. incoming" /></label>
+          <label class="grow">Sub-folder (optional) <input type="text" bind:value={form.subpath} placeholder="e.g. incoming" /></label>
         </div>
         <div class="row">
           <label>Password <input type="password" bind:value={form.password} autocomplete="new-password" placeholder="optional" /></label>
@@ -310,12 +313,12 @@
           {#each crumbs as c, i}<span>/</span><button onclick={() => browse(crumbPath(i))}>{c}</button>{/each}
         </div>
         {#each entries as e (e.path)}
-          <div class="row"><button class="grow" style="text-align:left;border:0" onclick={() => browse(e.path)}>📁 {e.name}</button></div>
+          <div class="row"><button class="grow dir" onclick={() => browse(e.path)}>📁 {e.name}</button></div>
         {:else}
           <p class="muted">No sub-folders here.</p>
         {/each}
-        <div class="row">
-          <input class="grow" type="text" placeholder={crumbs.at(-1) ?? 'Name'} bind:value={newName} maxlength="64" />
+        <div class="row wrap">
+          <input class="name-input" type="text" aria-label="Name for this share" placeholder={crumbs.at(-1) ?? 'Name'} bind:value={newName} maxlength="64" />
           <label class="muted"><input type="checkbox" bind:checked={readOnly} /> read-only</label>
           <button class="primary" onclick={addRoot}>Share this folder</button>
           <button onclick={() => (picking = false)}>Cancel</button>
@@ -356,7 +359,7 @@
       {#if showAudit}
         {#each audit as a (a.id)}
           <div class="row">
-            <span class="muted" style="min-width:11em">{new Date(a.time).toLocaleString()}</span>
+            <span class="muted when">{new Date(a.time).toLocaleString()}</span>
             <span class="grow"><strong>{EVENT_LABEL[a.event] || a.event}</strong>
               {#if a.detail} · {a.detail}{/if}
               {#if a.bytes} · {fmtBytes(a.bytes)}{/if}

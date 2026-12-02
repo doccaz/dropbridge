@@ -30,7 +30,7 @@ Results are in "Phase 1 results" below.
 | Names in the file list have a `title`; the page title includes the link label | #12 | `truncatedNoTitle` empty in the file list |
 | Header hides Copy link and the badge when there is no session | #13 | nothing stale on the "session ended" card |
 
-### Phase 2 — Design tokens and base components
+### Phase 2 — Design tokens and base components (done 2026-12-02)
 
 - `tokens.css`: colour (including a dark scheme that follows the system), type scale, spacing, radius, elevation, motion
   (honouring `prefers-reduced-motion`).
@@ -38,6 +38,9 @@ Results are in "Phase 1 results" below.
   card, row, notice. One size scale; targets at least 24 px, 40 px on coarse pointers (#8). One 2 px focus ring (#15).
 - Replace the ad-hoc rules in `app.css`; remove the inline `style=` attributes.
 - Exit: contrast still 0 failures in both schemes; `smallTargets` empty on the customer page.
+- Result (`tools/ux/phase2-check.py`, 14 states x light/dark x 1400 px / 360 px touch = 56 captures): 0 contrast failures, 0 overflow,
+  0 targets under 24 px on the customer page; one squeezed input in the admin folder picker was found and fixed (it now wraps).
+  Inline styles remain only where a value is computed (progress widths, the spacer above the tray).
 
 ### Phase 3 — Customer page
 
@@ -80,11 +83,15 @@ Not changed on purpose: the tray is still a floating panel (Phase 3 turns it int
 (Phase 2), and a single-chunk upload on a very slow link still shows no ETA until the server confirms (the honest state;
 smaller chunks on slow links would help and is a separate protocol question).
 
-## Decisions to make before Phase 3 (not blocking Phase 1)
+## Decisions (made 2026-12-02)
 
-- Dark scheme: follow the system setting only, or also offer a switch? (Proposal: system only.)
-- Customer-facing title for a link: a new field, or just the label? (Proposal: new optional field, label as fallback.)
-- Whether Preview stays a visible button on every previewable row or moves into a row menu.
+- **Dark scheme: selectable.** System (default), Light or Dark from a button in both headers; the choice is remembered in the browser
+  (`lib/theme.js`, `data-theme` on `<html>`, applied before the first paint). Done in Phase 2.
+- **Customer-facing title: project name, share name and expiry**, composed from what exists (no new field): the brand line, the
+  link's label as the heading, "Expires 4 Dec 2026, 17:57 (in 3 days)" under it, and the same in the tab title. Done in Phase 2.
+  The label's help text in the admin form says it is shown to the customer.
+- **Preview stays a visible button** on every previewable row ("it's useful").
+- **Links become editable** (user, 2026-12-02): mode, label, expiry, quota, rate limit and password can be changed after creation.
 
 ## Out of scope
 

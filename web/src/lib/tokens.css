@@ -1,0 +1,122 @@
+/* Design tokens: every colour, size, radius, shadow and duration the UI uses comes from here.
+   The dark scheme follows the system setting; there is no switch. */
+:root {
+  color-scheme: light dark;
+
+  /* colour: surfaces and text */
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f4f8;        /* wells: preview stage, code */
+  --fg: #1b1f24;
+  --muted: #566679;
+  --line: #dde3ea;
+  --line-strong: #8fa2b8;
+
+  /* colour: brand and state */
+  --accent: #0b3d91;           /* links, outlines and text on neutral surfaces */
+  --accent-soft: #e8f0fe;      /* pills, drop-target tint */
+  --primary: #0b3d91;          /* filled buttons */
+  --on-primary: #ffffff;
+  --danger: #b3261e;
+  --ok: #1a7f37;
+  --warn-bg: #fff7e0;
+  --warn-line: #e0c25a;
+  --warn-fg: #6b4e00;
+  --warn-fill: #b38900;
+  --focus: #0a58ca;
+  --scrim: rgba(15, 23, 42, .6);
+
+  /* type */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: .75rem;           /* 12px: pills, meta */
+  --text-sm: .8125rem;         /* 13px: help text */
+  --text: .9375rem;            /* 15px */
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --leading: 1.45;
+
+  /* space, shape, depth */
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem;
+  --r-sm: 6px; --r: 8px; --r-lg: 12px; --r-xl: 14px; --r-pill: 99px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, .06);
+  --shadow-2: 0 8px 30px rgba(11, 61, 145, .18);
+  --shadow-3: 0 20px 60px rgba(0, 0, 0, .35);
+
+  /* controls: 32px, 40px for fingers (24px is the WCAG floor) */
+  --control: 2rem;
+  --control-sm: 1.75rem;
+  --ring: 2px;
+
+  /* motion */
+  --t-fast: .15s;
+}
+
+/* Dark scheme: follows the system unless the page says otherwise; an explicit choice is data-theme on <html>.
+   The two dark blocks must stay identical (a test checks). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1620;
+    --surface: #17202c;
+    --surface-2: #101923;
+    --fg: #e6ebf2;
+    --muted: #9fb1c5;
+    --line: #2a3646;
+    --line-strong: #5a6f88;
+
+    --accent: #8ab4f8;
+    --accent-soft: #1d2f4d;
+    --primary: #2f66d0;
+    --on-primary: #ffffff;
+    --danger: #ff8d85;
+    --ok: #56d364;
+    --warn-bg: #2e260f;
+    --warn-line: #7a6320;
+    --warn-fg: #f2d27a;
+    --warn-fill: #c9a227;
+    --focus: #8ab4f8;
+    --scrim: rgba(0, 0, 0, .7);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-2: 0 8px 30px rgba(0, 0, 0, .5);
+    --shadow-3: 0 20px 60px rgba(0, 0, 0, .7);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1620;
+  --surface: #17202c;
+  --surface-2: #101923;
+  --fg: #e6ebf2;
+  --muted: #9fb1c5;
+  --line: #2a3646;
+  --line-strong: #5a6f88;
+
+  --accent: #8ab4f8;
+  --accent-soft: #1d2f4d;
+  --primary: #2f66d0;
+  --on-primary: #ffffff;
+  --danger: #ff8d85;
+  --ok: #56d364;
+  --warn-bg: #2e260f;
+  --warn-line: #7a6320;
+  --warn-fg: #f2d27a;
+  --warn-fill: #c9a227;
+  --focus: #8ab4f8;
+  --scrim: rgba(0, 0, 0, .7);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-2: 0 8px 30px rgba(0, 0, 0, .5);
+  --shadow-3: 0 20px 60px rgba(0, 0, 0, .7);
+}
+
+:root[data-theme="light"] { color-scheme: light }
+:root[data-theme="dark"] { color-scheme: dark }
+
+@media (pointer: coarse) {
+  :root { --control: 2.5rem; --control-sm: 2.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

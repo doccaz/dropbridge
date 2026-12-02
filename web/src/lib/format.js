@@ -46,3 +46,21 @@ export function transferMeta(t) {
   const right = Number.isFinite(t.eta) && t.speed > 0 ? `${fmtRate(t.speed)} · ${fmtEta(t.eta)}` : transit ? 'waiting for the server…' : 'measuring…'
   return { left, right }
 }
+
+const NO_EXPIRY = 'No expiry date'
+/** "Expires 4 Dec 2026, 17:57 (in 3 days)" for the customer page. The UI text is English, so the date is too (day first, unambiguous); opts lets tests fix locale and time zone. */
+export function fmtExpiry(iso, now = Date.now(), { locale = 'en-GB', timeZone } = {}) {
+  const t = iso && !String(iso).startsWith('0001') ? Date.parse(iso) : NaN
+  if (!Number.isFinite(t)) return NO_EXPIRY
+  const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(t)
+  const left = t - now
+  if (left <= 0) return `Expired ${when}`
+  const min = Math.round(left / 60000)
+  const rel = min < 60 ? `${Math.max(1, min)} min` : min < 60 * 24 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} day${Math.round(min / 1440) === 1 ? '' : 's'}`
+  return `Expires ${when} (in ${rel})`
+}
+
+/** The browser tab title: the share, when it expires, and the project. */
+export function pageTitle(share, expiry) {
+  return [share && share !== 'dropbridge' ? share : '', expiry, 'dropbridge'].filter(Boolean).join(' · ')
+}

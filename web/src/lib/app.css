@@ -1,77 +1,118 @@
-:root { --blue:#0b3d91; --amber:#ffb300; --bg:#f6f8fb; --fg:#1b1f24; --muted:#5b6b7b; --line:#dde3ea; }
+@import './tokens.css';
+
+/* ---- base ------------------------------------------------------------------------------------ */
 * { box-sizing: border-box }
-body { margin:0; font:15px/1.45 system-ui,sans-serif; color:var(--fg); background:var(--bg) }
-main { max-width: 880px; margin: 0 auto; padding: 1.5rem 1rem }
-header { display:flex; align-items:center; gap:.75rem; margin-bottom:1.25rem }
-header img { width:40px; height:40px }
-h1 { font-size:1.25rem; margin:0 } h2 { font-size:1.05rem; margin:1.5rem 0 .5rem }
-.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1rem }
-.row { display:flex; align-items:center; gap:.75rem; padding:.5rem 0; border-bottom:1px solid var(--line) }
-.row:last-child { border-bottom:0 } .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.muted { color:var(--muted); font-size:13px }
-button { font:inherit; padding:.35rem .8rem; border-radius:8px; border:1px solid var(--blue); background:#fff; color:var(--blue); cursor:pointer }
-button.primary { background:var(--blue); color:#fff } button.danger { border-color:#b3261e; color:#b3261e }
-button:disabled { opacity:.5; cursor:default }
-input[type=text], input[type=password] { font:inherit; padding:.4rem .6rem; border:1px solid var(--line); border-radius:8px; min-width:0 }
-.err { color:#b3261e; margin:.5rem 0 } .crumbs { display:flex; gap:.25rem; flex-wrap:wrap; margin-bottom:.5rem }
-.crumbs button { border:0; padding:.1rem .3rem; text-decoration:underline }
-.pill { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#e8f0fe; color:var(--blue) }
+body { margin: 0; font: var(--text)/var(--leading) var(--font); color: var(--fg); background: var(--bg) }
+main { max-width: 880px; margin: 0 auto; padding: var(--s-5) var(--s-4) }
+h1 { font-size: var(--text-xl); margin: 0 }
+h2 { font-size: var(--text-lg); margin: var(--s-5) 0 var(--s-2) }
+a { color: var(--accent) }
+:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px }
+.muted { color: var(--muted); font-size: var(--text-sm) }
+.err { color: var(--danger); margin: var(--s-2) 0 }
+.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 
-/* customer page */
-.bar { height:8px; background:#e6ebf2; border-radius:99px; overflow:hidden; position:relative }
-.bar > i { display:block; height:100%; background:var(--blue); transition:width .15s linear; position:absolute; left:0; top:0 }
-.bar > i.sent { background:#9db7e3 } /* handed to the network, not yet confirmed by the server */
-.bar.done > i { background:#1a7f37 } .bar.err > i { background:#b3261e } .bar.paused > i { background:#9a7b00 }
-.drop { border:2px dashed #9fb1c7; border-radius:14px; padding:1.5rem; text-align:center; color:var(--muted); background:#fff }
-.drop.over { border-color:var(--blue); background:#eef4ff }
-.tray { position:fixed; right:1rem; bottom:1rem; width:min(460px, calc(100vw - 2rem)); max-height:55vh; overflow:auto; background:#fff;
-  border:1px solid var(--line); border-radius:14px; box-shadow:0 8px 30px rgba(11,61,145,.18); padding:.75rem }
-.tray h3 { margin:.1rem 0 .5rem; font-size:.95rem; display:flex; gap:.5rem; align-items:center }
-.t { padding:.45rem 0; border-top:1px solid var(--line) } .t:first-of-type { border-top:0 }
-.t .top { display:flex; gap:.5rem; align-items:center } .t .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.t .meta { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:.25rem }
-.icon { padding:.1rem .45rem; border-radius:6px; font-size:12px }
-.files .row { cursor:default } .files .dir { cursor:pointer; font-weight:600 }
-.badge { font-size:12px; padding:.05rem .5rem; border-radius:99px; background:#eef4ff; color:var(--blue) }
-a.btn { display:inline-block; text-decoration:none; font:inherit; padding:.35rem .8rem; border-radius:8px; border:1px solid var(--blue); color:var(--blue) }
-.notice { background:#fff7e0; border:1px solid #f0d58a; color:#6b4e00; border-radius:8px; padding:8px 12px; font-size:14px }
-.sha code { font-family: ui-monospace, monospace; font-size: 12px }
-a.zip { font-size: 13px; margin-left: auto; padding: 4px 10px; border: 1px solid var(--border, #d0d4da); border-radius: 6px; text-decoration: none; color: inherit; white-space: nowrap }
-a.zip:hover { background: rgba(127,127,127,.12) }
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: 1.25rem }
+header img { width: 40px; height: 40px }
+header .title { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; white-space: normal }
+header .brand { font-size: var(--text-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+button.theme { color: var(--muted) }
+
+/* ---- surfaces ----------------------------------------------------------------------------------- */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-4); box-shadow: var(--shadow-1) }
+.row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line) }
+.row:last-child { border-bottom: 0 }
+.notice { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); border-radius: var(--r); padding: var(--s-2) var(--s-3); font-size: 14px }
+.field { padding: var(--s-1) 0 var(--s-3); border-bottom: 1px solid var(--line); margin-bottom: var(--s-1) }
+.field > label { display: block; font-weight: 600; margin-bottom: .35rem }
+.field .row.inline { border-bottom: 0; padding: 0 }
+.field p { margin: .35rem 0 0 }
+.neutral h2 { margin: 0 0 var(--s-2); font-size: 1.15rem }
+
+/* ---- controls ------------------------------------------------------------------------------------ */
+/* one button, four looks: default (outlined), .primary (filled), .danger (outlined red), .quiet / .icon (small) */
+button, a.btn, a.zip {
+  font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1);
+  min-height: var(--control); padding: 0 .85rem; border-radius: var(--r); border: 1px solid var(--accent);
+  background: var(--surface); color: var(--accent); cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color var(--t-fast), border-color var(--t-fast);
+}
+button:hover:not(:disabled), a.btn:hover, a.zip:hover { background: var(--accent-soft) }
+button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary) }
+button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.1) }
+button.danger { border-color: var(--danger); color: var(--danger) }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, var(--surface)) }
+button:disabled { opacity: .55; cursor: default }
+button.icon, a.zip { min-height: var(--control-sm); padding: 0 .6rem; font-size: var(--text-sm); border-radius: var(--r-sm) }
+a.zip { margin-left: auto; border-color: var(--line-strong); color: var(--fg) }
+button.quiet, .crumbs button, button.dir { border-color: transparent; background: transparent }
+button.quiet:hover:not(:disabled), .crumbs button:hover, button.dir:hover { background: var(--accent-soft) }
+
+input[type=text], input[type=password], select {
+  font: inherit; min-height: var(--control); padding: 0 .65rem; min-width: 0; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--r);
+}
+input[type=text], input[type=password] { width: 100% }
+.row > input[type=text], .row > input[type=password] { width: auto }
+label.grow input[type=text], .field input[type=text] { width: 100% }
+input[type=checkbox] { width: 1.5rem; height: 1.5rem; accent-color: var(--primary) }
+input::placeholder { color: var(--muted); opacity: 1 }
+
+/* ---- pills ------------------------------------------------------------------------------------------ */
+.pill, .badge { font-size: var(--text-xs); padding: .05rem .5rem; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); white-space: nowrap }
+.paused-pill { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line) }
+
+/* ---- progress ------------------------------------------------------------------------------------- */
+.bar { height: 8px; background: var(--line); border-radius: var(--r-pill); overflow: hidden; position: relative }
+.bar > i { display: block; height: 100%; background: var(--accent); transition: width var(--t-fast) linear; position: absolute; left: 0; top: 0 }
+.bar > i.sent { background: color-mix(in srgb, var(--accent) 40%, var(--surface)) } /* handed to the network, not yet confirmed */
+.bar.done > i { background: var(--ok) } .bar.err > i { background: var(--danger) }
+.bar.paused { background: var(--warn-bg) }
+.bar.paused > i { background: repeating-linear-gradient(135deg, var(--warn-fill) 0 8px, color-mix(in srgb, var(--warn-fill) 70%, var(--surface)) 8px 16px) }
+.bar.paused > i.sent, .bar.err > i.sent { display: none }
+
+/* ---- customer page ---------------------------------------------------------------------------------- */
+.drop { border: 2px dashed var(--line-strong); border-radius: var(--r-xl); padding: var(--s-5); text-align: center; color: var(--muted); background: var(--surface) }
+.drop.over { border-color: var(--accent); background: var(--accent-soft) }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: var(--s-2) }
+.crumbs button { padding: 0 .4rem; text-decoration: underline; min-height: var(--control-sm) }
+.files .row { cursor: default }
+button.dir { cursor: pointer; font-weight: 600; text-align: left; justify-content: flex-start; border: 0 }
+.sha code { font-family: var(--mono); font-size: var(--text-xs) }
+
+.tray { position: fixed; right: var(--s-4); bottom: var(--s-4); width: min(460px, calc(100vw - 2rem)); max-height: 55vh; overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: var(--s-3) }
+.tray h3 { margin: .1rem 0 var(--s-2); font-size: .95rem; display: flex; gap: var(--s-2); align-items: center }
+.t { padding: .45rem 0; border-top: 1px solid var(--line) } .t:first-of-type { border-top: 0 }
+.t .top { display: flex; gap: var(--s-2); align-items: center }
+.t .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.t .meta { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: var(--s-1) }
 /* paused transfers: amber, striped bar and a clear label, so "waiting for you" is not mistaken for "stuck" */
-.t.is-paused { background: rgba(154,123,0,.08); border-radius: 6px; padding-left:.5rem; padding-right:.5rem }
-.bar.paused { background: #f3e7b8 }
-.bar.paused > i { background: repeating-linear-gradient(135deg, #b38900 0 8px, #d9ad1c 8px 16px) }
-.paused-pill { background:#fff1c2; color:#6b4e00; border-color:#e0c25a; white-space:nowrap }
-.paused-note { color:#7a5a00; font-weight:600 }
-.neutral h2 { margin: 0 0 .5rem; font-size: 1.15rem }
+.t.is-paused { background: var(--warn-bg); border-radius: var(--r-sm); padding-left: var(--s-2); padding-right: var(--s-2) }
+.paused-note { color: var(--warn-fg); font-weight: 600 }
 
-/* file preview */
-dialog.preview { width:min(96vw,1100px); height:min(92vh,900px); max-width:none; max-height:none; padding:0; border:0; border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.35); background:#fff; color:var(--fg); overflow:hidden }
-dialog.preview[open] { display:flex; flex-direction:column }
-dialog.preview::backdrop { background:rgba(15,23,42,.6) }
-dialog.preview header { display:flex; align-items:center; gap:.6rem; padding:.6rem .9rem; border-bottom:1px solid var(--line) }
-dialog.preview .stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; flex-direction:column; overflow:auto; background:#f1f4f8 }
-dialog.preview img, dialog.preview video { max-width:100%; max-height:100%; object-fit:contain }
-dialog.preview iframe { width:100%; height:100%; border:0; background:#fff }
-dialog.preview audio { width:min(90%,520px) }
-dialog.preview pre { margin:0; padding:1rem; width:100%; box-sizing:border-box; align-self:stretch; overflow:auto; font:13px/1.5 ui-monospace,monospace; white-space:pre-wrap; word-break:break-word; text-align:left; background:#fff }
+/* ---- file preview ----------------------------------------------------------------------------------------- */
+dialog.preview { width: min(96vw, 1100px); height: min(92vh, 900px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: var(--r-xl);
+  box-shadow: var(--shadow-3); background: var(--surface); color: var(--fg); overflow: hidden }
+dialog.preview[open] { display: flex; flex-direction: column }
+dialog.preview::backdrop { background: var(--scrim) }
+dialog.preview header { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; border-bottom: 1px solid var(--line); margin: 0 }
+dialog.preview .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; overflow: auto; background: var(--surface-2) }
+dialog.preview img, dialog.preview video { max-width: 100%; max-height: 100%; object-fit: contain }
+dialog.preview iframe { width: 100%; height: 100%; border: 0; background: #fff }
+dialog.preview audio { width: min(90%, 520px) }
+dialog.preview pre { margin: 0; padding: var(--s-4); width: 100%; align-self: stretch; overflow: auto; font: 13px/1.5 var(--mono);
+  white-space: pre-wrap; word-break: break-word; text-align: left; background: var(--surface); color: var(--fg) }
 
-/* labelled field with its own row, help text underneath */
-.field { padding:.25rem 0 .75rem; border-bottom:1px solid var(--line); margin-bottom:.25rem }
-.field > label { display:block; font-weight:600; margin-bottom:.35rem }
-.field .row.inline { border-bottom:0; padding:0 }
-.field input[type=text] { width:100%; box-sizing:border-box }
-.field p { margin:.35rem 0 0 }
-.bar.paused > i.sent, .bar.err > i.sent { display:none }
+/* ---- admin ---------------------------------------------------------------------------------------------------- */
+.when { min-width: 11em }
+.row.wrap { flex-wrap: wrap }
+.row.wrap > .name-input { flex: 1 1 10rem; width: auto }
 
-/* Narrow screens: the heading may wrap and a file's name gets its own line, so neither is cut to a letter or two. */
-header { flex-wrap:wrap }
-header h1.grow { flex:1 1 9rem; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere }
+/* ---- narrow screens: a file's name gets its own line, so it is never cut to a letter or two ---------------- */
 @media (max-width: 520px) {
-  .files .row { flex-wrap:wrap; row-gap:.4rem }
-  .files .row > .name { flex:1 1 100%; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere }
-  .files .row > .size { margin-right:auto }
-  .files .row > .dir { white-space:normal; overflow-wrap:anywhere }
+  .files .row { flex-wrap: wrap; row-gap: .4rem }
+  .files .row > .name { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere }
+  .files .row > .size { margin-right: auto }
+  .files .row > button.dir { white-space: normal; overflow-wrap: anywhere }
 }

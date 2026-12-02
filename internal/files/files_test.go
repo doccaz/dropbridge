@@ -340,3 +340,25 @@ func TestFinalizedFileModeFollowsUmask(t *testing.T) {
 		t.Fatalf("staging dir must stay private: %v %v", d.Mode(), err)
 	}
 }
+
+func TestListHidesTheFilesystemsLostAndFoundAtTheTopOnly(t *testing.T) {
+	// a freshly formatted volume (a Kubernetes PVC, a new disk) has a lost+found at its root; it is never
+	// anyone's data and a customer should not see it. A folder with that name deeper down is the owner's own.
+	f := setup(t, "in")
+	for _, d := range []string{"lost+found", "deep/lost+found"} {
+		if err := os.MkdirAll(filepath.Join(f.dir, "in", d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	es, err := f.sp.List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(es); strings.Contains(got, "lost+found") {
+		t.Fatalf("top level shows lost+found: %q", got)
+	}
+	es, _ = f.sp.List("deep")
+	if got := names(es); !strings.Contains(got, "lost+found") {
+		t.Fatalf("a nested folder with that name must stay visible: %q", got)
+	}
+}

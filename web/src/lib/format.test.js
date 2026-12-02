@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta } from './format.js'
+import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle } from './format.js'
 
 describe('format', () => {
   it('fmtBytes uses binary units with sensible precision', () => {
@@ -75,5 +75,38 @@ describe('transferMeta', () => {
     const m = transferMeta({ kind: 'down', size: 10 * MiB, done: 5 * MiB, speed: MiB, eta: 5 })
     expect(m.left).toBe('5.0 MiB / 10.0 MiB')
     expect(m.right).toBe('1.0 MiB/s · 5s')
+  })
+})
+
+describe('fmtExpiry', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z')
+  const opts = { locale: 'en-US', timeZone: 'UTC' }
+  it('gives the date and how long is left', () => {
+    expect(fmtExpiry('2026-12-04T17:57:00Z', now, opts)).toBe('Expires Dec 4, 2026, 5:57 PM (in 3 days)')
+  })
+  it('counts hours and minutes when it is close', () => {
+    expect(fmtExpiry('2026-12-01T17:00:00Z', now, opts)).toBe('Expires Dec 1, 2026, 5:00 PM (in 5 h)')
+    expect(fmtExpiry('2026-12-01T12:20:00Z', now, opts)).toBe('Expires Dec 1, 2026, 12:20 PM (in 20 min)')
+  })
+  it('says so when there is no expiry', () => {
+    expect(fmtExpiry('0001-01-01T00:00:00Z', now, opts)).toBe('No expiry date')
+    expect(fmtExpiry('', now, opts)).toBe('No expiry date')
+    expect(fmtExpiry(undefined, now, opts)).toBe('No expiry date')
+  })
+  it('says so when it has passed', () => {
+    expect(fmtExpiry('2026-11-30T12:00:00Z', now, opts)).toBe('Expired Nov 30, 2026, 12:00 PM')
+  })
+})
+
+describe('pageTitle', () => {
+  it('names the project, the share and when it expires', () => {
+    expect(pageTitle('ACME logs', 'Expires Dec 4, 2026, 5:57 PM (in 3 days)')).toBe('ACME logs · Expires Dec 4, 2026, 5:57 PM (in 3 days) · dropbridge')
+  })
+  it('falls back to the project name alone', () => {
+    expect(pageTitle('', '')).toBe('dropbridge')
+    expect(pageTitle(undefined, undefined)).toBe('dropbridge')
+  })
+  it('does not repeat the project name when the share is called that', () => {
+    expect(pageTitle('dropbridge', 'No expiry date')).toBe('No expiry date · dropbridge')
   })
 })
