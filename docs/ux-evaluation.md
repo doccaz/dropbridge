@@ -79,6 +79,47 @@ This is evidence and a prioritised list only. Nothing here has been fixed; it is
   My first measurement missed it because I looked at the Bandwidth card only for overflow and contrast, not for a field that looked
   empty: a lesson for the next re-run.
 
+## Status after the overhaul (2026-12-02)
+
+The overhaul in `docs/overhaul-plan.md` is done. The same measurements were re-run with the same scripts (plus the checks added since):
+86 captures (customer page in 14 states and admin in 4, each in light and dark, at 1400 px and at 360 px with touch emulation; the admin
+also at 320 px; the About page in 6) against 77 light-only captures at the start.
+
+| Measurement | Start | Now |
+|---|---|---|
+| Captures with horizontal overflow | 8 (all admin) | 0 |
+| Text below AA contrast | 0 | 0 (both colour schemes) |
+| Controls under 24x24 px | 106 | 0 |
+| Texts cut with an ellipsis and no tooltip | 297 | 0 |
+| Progress bars without a role | 30 | 0 |
+| Controls without an accessible name | 0 | 0 |
+| Input fields clipped or collapsed (check added later) | 3 found by the user | 0 |
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Progress ran ahead of the server | Fixed (phase 1): only confirmed bytes are progress; "in transit" is shown separately |
+| 2 | File names and heading cut to a letter at 320-360 px | Fixed (phase 1) |
+| 3 | Tray hid the last rows | Fixed (phase 1); phase 3 made it a collapsible bar on phones |
+| 4 | Closed link showed bare monospace text | Fixed (phase 1) |
+| 5 | Label shown to customers without saying so | Fixed: the form says it, and the label is now the share's name, with project and expiry |
+| 6 | Admin scrolled sideways on a phone | Fixed (phase 4) |
+| 7 | Repeated unnamed Copy/Revoke; feedback far from the button | Fixed (phases 3-4): names per row, "Copied ✓" on the button, toasts |
+| 8 | Controls under 24 px | Fixed (phase 2) |
+| 9 | Progress bars without roles; nothing announced | Fixed (phase 3): progressbar roles, live region, words instead of arrows |
+| 10 | No first-run guidance | Fixed (phase 4): a checklist that disappears when done |
+| 11 | Large or mixed folders | Mostly fixed: filter and sort (5,000 entries in about a quarter of a second); Preview deliberately stays on every previewable row; the list is still not virtualised |
+| 12 | No tooltips on cut names; fixed page title | Fixed (phases 1, 3, 5) |
+| 13 | Stale header after the session ended | Fixed (phase 1) |
+| 14 | No favicon | Fixed (phase 5): SVG, ICO, PNG and apple-touch icon on both listeners |
+| 15 | Thin default focus ring | Fixed (phase 2): one 2 px ring |
+| 16 | Emoji folder icons, no dates or sort | Fixed (phase 3): inline icons, modified dates, sort |
+| 17 | Ambiguous date format | Fixed (phase 4): "2 Dec 2026, 21:27" |
+| 18 | Nothing records what an upload-only customer sent | Open: a design question, not a defect |
+| 19 | No dark mode, no reduced-motion handling | Fixed (phase 2): selectable colour scheme and `prefers-reduced-motion` |
+
+Things the measurements cannot say: how it feels with a screen reader (only roles, names and the live region were checked), on a
+real phone, or in Safari and Edge. Worth one pass by a person with each.
+
 ## Proposed order for the overhaul
 
 1. **Behaviour and layout fixes that do not depend on a new look** (P1 #1–3, then #4, #12, #13). #1 needs a test-first change to

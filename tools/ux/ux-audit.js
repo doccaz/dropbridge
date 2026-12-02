@@ -39,7 +39,8 @@ window.uxAudit = function () {
   for (const el of document.querySelectorAll('body *')) {
     if (!visible(el)) continue
     const s = getComputedStyle(el)
-    if (s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !el.getAttribute('title')) out.truncatedNoTitle.push(short(el))
+    // an input scrolls its own value and can be selected and read in full, so it is not "truncated"
+    if (el.tagName !== 'INPUT' && s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && !el.getAttribute('title')) out.truncatedNoTitle.push(short(el))
     const r = el.getBoundingClientRect()
     if (r.right > innerWidth + 1 && !el.closest('dialog')) out.clippedChildren.push(short(el) + ' right=' + Math.round(r.right))
   }

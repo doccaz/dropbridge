@@ -75,12 +75,19 @@ Results are in "Phase 1 results" below.
   Found on the way: a rule I inserted into app.css landed inside an unclosed comment and silently switched off the checklist and toast
   styles (the build did not complain). `css.test.js` now fails on a comment that is unclosed, long, or contains a rule.
 
-### Phase 5 — Shared identity
+### Phase 5 — Shared identity (done 2026-12-02)
 
 - Favicon (SVG plus PNG sizes) on both listeners; per-page titles (#14).
 - About page in the admin: name, logo, version and commit via `-ldflags`, licence, links.
 - Name and logo shown subtly on the customer page.
 - Final re-run of the whole matrix; record before/after numbers in the evaluation document.
+- Result: favicon.svg (simplified so it stays readable at 16 px), favicon.ico (16/32/48), a 32 px PNG and a flat 180 px apple-touch icon,
+  all served on both listeners and declared on both pages, which also say search engines should keep out; the customer page describes
+  itself neutrally. Tab titles per state. A subtle "Powered by dropbridge" line on the customer page (no version, which customers
+  have no need to see). The admin has an About view (#about): name, logo, version, commit, build time, platform, uptime, licence,
+  the original repository, credits, the full licence text (embedded in the binary from internal/about, with a test that fails if the
+  copies drift from the repository root) and a button that copies the details for a bug report. Final numbers are in
+  docs/ux-evaluation.md, "Status after the overhaul".
 
 #### Phase 1 results (re-measured with `tools/ux/phase1-check.py`, Chrome, same data as the evaluation)
 
