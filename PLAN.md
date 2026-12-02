@@ -196,7 +196,7 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 - UI: `<dialog>` (`Preview.svelte`): image, video, audio, PDF iframe, text via Range fetch; arrows/Esc; Download button; error fallback.
   `lib/preview.js` is the client allowlist; a test reads preview.go and fails if the client offers anything the server does not.
 - Verified in Chrome against the built binary: image, wav, text (HTML shown as text, 256 KiB cut + note), PDF viewer, arrow navigation, Esc,
-  html/svg refused. Found and fixed: PDFs were blank because of the global X-Frame-Options. Not checked: Firefox's pdf.js in the dialog.
+  html/svg refused. Found and fixed: PDFs were blank because of the global X-Frame-Options. Firefox: the user confirmed video, PDF, text and image previews work (2026-12-01).
 - Note: Cloudflare rewrites sw.js's Cache-Control to max-age=14400 (zone browser-cache TTL); browsers still revalidate worker scripts, so updates apply.
 
 ## Copy-link fixes (2026-12-01)
@@ -207,3 +207,8 @@ Still to do (in order): Firefox parallel download (service worker), file preview
 - Customer page: "Copy link" in the header. `/api/me` returns `linkPath` (/s/<token>); the session-start response still does not echo
   the token (the page keeps what it was opened with). A cookie holder can therefore read the token: it was already enough to act as
   the link, and password-protected links still need the password for a new session.
+
+## UX/UI evaluation (done 2026-12-01)
+Findings, evidence and the proposed overhaul order are in `docs/ux-evaluation.md`; the harness is in `tools/ux/`.
+Three P1 items: upload progress that reads 100% long before the server has the data, file names reduced to one letter at phone
+widths, and the transfer tray hiding the last rows. Nothing fixed yet.
