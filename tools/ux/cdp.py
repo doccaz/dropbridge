@@ -1,5 +1,6 @@
 import json, subprocess, time, os, base64, shutil, urllib.request, websocket
-S='/tmp/claude-1000/uxtest'
+import os
+S=os.environ.get('UX_DIR','/tmp/dropbridge-ux')
 class Chrome:
     def __init__(self, port=9333):
         prof=f'{S}/chrome-profile'; shutil.rmtree(prof, ignore_errors=True)

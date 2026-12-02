@@ -6,7 +6,7 @@ c=Chrome(); res={}
 def upload(path):
     doc=c.cmd('DOM.getDocument',depth=1)['root']['nodeId']; n=c.cmd('DOM.querySelector',nodeId=doc,selector='input[type=file]:not([webkitdirectory])')['nodeId']; c.cmd('DOM.setFileInputFiles',files=[path],nodeId=n)
 def admin_login(): c.nav(A+'/',0.5); c.ev(f"sessionStorage.setItem('dropbridge.adminToken',{json.dumps(T)})"); c.nav(A+'/',1.2)
-U='/tmp/claude-1000/uxtest/up/'
+U='/tmp/dropbridge-ux/up/'
 def rec(name,scheme,w,mobile=False):
     c.scheme(scheme); c.size(w,740 if w<500 else 900,mobile); time.sleep(.35)
     a=c.audit(); res[f'{name}|{scheme}|{w}{"|touch" if mobile else ""}']=a; c.shot(f'P2-{name}-{scheme}-{w}')

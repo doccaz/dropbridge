@@ -4,14 +4,27 @@ A temporary, portable web file server for exchanging files with people behind st
 Customers only need a browser and HTTPS on 443. You share a folder through an admin page, hand out a link
 (optionally password-protected, expiring, quota- and speed-limited), and tear it down afterwards.
 
-![logo](assets/logo.png)
+![The customer page](docs/screenshots/customer-light.png)
 
-- Drive-like page: browse, resumable parallel chunked uploads, parallel downloads, progress/ETA, pause/resume.
-- Bandwidth control: server-wide and per-link, shared across parallel streams.
-- Built for Cloudflare Tunnel on the Free plan: chunk sizes keep every request under the 100 MB body cap and the
-  125 s proxy timeout, even on a throttled link.
-- Two listeners: the public one (`:8080`, put the tunnel in front) and the admin one (`127.0.0.1:8081`, bearer token,
-  Host allow-list). Never expose the admin port.
+<p>
+  <img src="docs/screenshots/admin-shares.png" alt="The admin page" width="49%">
+  <img src="docs/screenshots/file-manager-dark.png" alt="The file manager, dark scheme" width="49%">
+</p>
+
+## What it does
+
+- **A Drive-like page for customers:** browse, preview images, PDFs, video, audio and text, filter and sort, resumable
+  parallel chunked uploads, parallel downloads (also in Firefox), pause and resume, and honest progress: only what the
+  server has confirmed counts. Works on a phone, in light and dark.
+- **Control for you:** links with a mode (upload, download or both), a sub-folder, a password, an expiry, a quota and a speed
+  limit, all editable afterwards; a closing time; a bandwidth cap for the whole server; an activity log.
+- **A file manager in the admin:** make folders, rename, move, delete to a trash with undo. Nothing is ever overwritten.
+- **Built for a tunnel:** chunk sizes keep every request under Cloudflare Free's 100 MB body cap and 125 s timeout, even on
+  a throttled link. There are two listeners: the public one (`:8080`, put the tunnel in front) and the admin one
+  (`127.0.0.1:8081`, bearer token, Host allow-list). Never expose the admin port.
+- **Portable:** one static binary with the UI embedded, a distroless container, a compose file and a Kubernetes manifest.
+
+<img src="docs/screenshots/customer-phone-dark.png" alt="The customer page on a phone, dark scheme" width="240">
 
 ## Run it
 
@@ -108,7 +121,8 @@ logged once as "previewed" in the activity log.
     make test      # go test -race ./...
     cd web && npm test
 
-See [PLAN.md](PLAN.md) for design decisions, Cloudflare limits and the verification log.
+See [docs/design.md](docs/design.md) for the design decisions, the Cloudflare limits and how they were verified, and
+[docs/roadmap.md](docs/roadmap.md) for what has been suggested but not built.
 
 ## License and credits
 

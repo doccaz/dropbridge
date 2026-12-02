@@ -2,7 +2,7 @@
 
 Evaluated 2026-12-01 against build `f713cfb` (Chrome 157.0.8103.78 headless via the DevTools protocol; Firefox 158 via Marionette).
 This is evidence and a prioritised list only. Nothing here has been fixed; it is the input for the visual overhaul
-(see PLAN.md, "Roadmap additions").
+(see [the overhaul plan](overhaul-plan.md)).
 
 **Severity.** P1: blocks or misleads a customer. P2: friction or a clear accessibility gap. P3: polish.
 **Size.** S: under an hour. M: a few hours. L: a day or more.
@@ -72,7 +72,7 @@ This is evidence and a prioritised list only. Nothing here has been fixed; it is
 
 ### Added after the evaluation
 
-- **Clipped input fields (found by the user, 2026-12-02).** The Bandwidth field in the admin showed only an ellipsis; the same cause had
+- **Clipped input fields (found by the maintainer, 2026-12-02).** The Bandwidth field in the admin showed only an ellipsis; the same cause had
   clipped the Public address field and the New link form's Label field. A label with the `grow` class (`overflow: hidden`) swallowed the
   input inside it. Fixed for every label in a row, and `ux-audit.js` now reports inputs that are clipped by an ancestor or collapsed
   (`clippedInputs`), checked in every admin state in both schemes at 1000 and 360 px; with the old rule put back, it flags the bug.
@@ -93,7 +93,7 @@ also at 320 px; the About page in 6) against 77 light-only captures at the start
 | Texts cut with an ellipsis and no tooltip | 297 | 0 |
 | Progress bars without a role | 30 | 0 |
 | Controls without an accessible name | 0 | 0 |
-| Input fields clipped or collapsed (check added later) | 3 found by the user | 0 |
+| Input fields clipped or collapsed (check added later) | 3 found by the maintainer | 0 |
 
 | # | Finding | Status |
 |---|---|---|

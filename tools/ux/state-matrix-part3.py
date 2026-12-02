@@ -17,7 +17,7 @@ def rec(name,widths=(1400,360,320)):
         res[f'{name}@{w}']=c.audit(); c.shot(f'{name}-{w}')
 def tray(): return c.ev("(()=>{const t=document.querySelector('.tray'); return t? t.innerText.replace(/\\n+/g,' | '):'(no tray)'})()")
 try:
-    S='/tmp/claude-1000/uxtest/up/'
+    S='/tmp/dropbridge-ux/up/'
     c.cmd('Network.clearBrowserCookies'); c.size(1400,900)
     # a. uploading / b. paused / c. canceled on the slow link
     c.nav(B+L['slow'],1.3); upload(S+'slow-2mb.bin'); time.sleep(4)
