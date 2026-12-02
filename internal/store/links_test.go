@@ -186,3 +186,68 @@ func TestLinkByIDReflectsRootChanges(t *testing.T) {
 		t.Fatal("a root turned read-only must block uploads for existing links")
 	}
 }
+
+func strp(s string) *string        { return &s }
+func i64p(n int64) *int64          { return &n }
+func modep(m Mode) *Mode           { return &m }
+func timep(t time.Time) *time.Time { return &t }
+
+func TestUpdateLinkChangesOnlyWhatIsGiven(t *testing.T) {
+	s := open(t)
+	r := mkRoot(t, s, "docs", false)
+	l, _ := s.CreateLink(NewLink{Token: "tok1", Label: "ACME", RootID: r.ID, Subpath: "in", Mode: ModeBoth, MaxBytes: 100, RateKbps: 512, PasswordHash: "h1"})
+
+	got, err := s.UpdateLink(l.ID, LinkUpdate{Mode: modep(ModeDownload), RateKbps: i64p(64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Mode != ModeDownload || got.RateKbps != 64 || got.Label != "ACME" || got.MaxBytes != 100 || got.PasswordHash != "h1" || got.Token != "tok1" || got.Subpath != "in" {
+		t.Fatalf("partial update touched other fields: %+v", got)
+	}
+	again, _, _ := s.LinkByID(l.ID)
+	if again.Mode != ModeDownload || again.RateKbps != 64 {
+		t.Fatalf("not persisted: %+v", again)
+	}
+
+	// every field, including clearing the password and the expiry
+	exp := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	got, err = s.UpdateLink(l.ID, LinkUpdate{Label: strp("Renamed"), Mode: modep(ModeUpload), PasswordHash: strp(""), ExpiresAt: timep(exp), MaxBytes: i64p(0), RateKbps: i64p(0)})
+	if err != nil || got.Label != "Renamed" || got.Mode != ModeUpload || got.HasPassword || !got.ExpiresAt.Equal(exp) || got.MaxBytes != 0 || got.RateKbps != 0 {
+		t.Fatalf("full update: %+v %v", got, err)
+	}
+	got, _ = s.UpdateLink(l.ID, LinkUpdate{ExpiresAt: timep(time.Time{})})
+	if !got.ExpiresAt.IsZero() {
+		t.Fatalf("expiry not cleared: %v", got.ExpiresAt)
+	}
+	// used bytes are the server's, not the admin's
+	if got.UsedBytes != 0 {
+		t.Fatal("used bytes changed")
+	}
+}
+
+func TestUpdateLinkRefusesWhatCreateRefuses(t *testing.T) {
+	s := open(t)
+	rw := mkRoot(t, s, "rw", false)
+	ro := mkRoot(t, s, "ro", true)
+	l, _ := s.CreateLink(NewLink{Token: "a", RootID: rw.ID, Mode: ModeBoth})
+	lro, _ := s.CreateLink(NewLink{Token: "b", RootID: ro.ID, Mode: ModeDownload})
+	if _, err := s.UpdateLink(lro.ID, LinkUpdate{Mode: modep(ModeBoth)}); !errors.Is(err, ErrModeNotAllowed) {
+		t.Fatalf("read-only folder must stay download-only: %v", err)
+	}
+	if _, err := s.UpdateLink(l.ID, LinkUpdate{Mode: modep("write")}); !errors.Is(err, ErrBadMode) {
+		t.Fatalf("bad mode: %v", err)
+	}
+	if _, err := s.UpdateLink(999, LinkUpdate{Label: strp("x")}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown link: %v", err)
+	}
+	if err := s.RevokeLink(l.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateLink(l.ID, LinkUpdate{Label: strp("x")}); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("a revoked link cannot be edited back to life: %v", err)
+	}
+	after, _, _ := s.LinkByID(lro.ID)
+	if after.Mode != ModeDownload {
+		t.Fatalf("a refused update must change nothing: %+v", after)
+	}
+}

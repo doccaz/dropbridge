@@ -196,7 +196,7 @@ func (p *public) issue(w http.ResponseWriter, r *http.Request, l store.Link) {
 	}
 	nonce := make([]byte, 6)
 	rand.Read(nonce)
-	payload := fmt.Sprintf("%d.%d.%s", l.ID, exp.Unix(), base64.RawURLEncoding.EncodeToString(nonce))
+	payload := fmt.Sprintf("%d.%d.%s.%s", l.ID, exp.Unix(), base64.RawURLEncoding.EncodeToString(nonce), p.sessionFingerprint(l))
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: payload + "." + p.sign(payload), Path: "/", Expires: exp,
 		HttpOnly: true, SameSite: http.SameSiteStrictMode,
@@ -204,29 +204,36 @@ func (p *public) issue(w http.ResponseWriter, r *http.Request, l store.Link) {
 	})
 }
 
-func (p *public) linkIDFromCookie(r *http.Request) (int64, bool) {
+// sessionFingerprint ties a session to the link's current password (or to having none). When the admin sets,
+// changes or removes the password the fingerprint changes and every session opened before is refused, so a
+// public share made restricted does not leave the people who were already inside with access.
+func (p *public) sessionFingerprint(l store.Link) string {
+	return p.sign("pw:" + l.PasswordHash)[:12]
+}
+
+func (p *public) linkIDFromCookie(r *http.Request) (int64, string, bool) {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
-		return 0, false
+		return 0, "", false
 	}
 	i := strings.LastIndex(c.Value, ".")
 	if i < 0 {
-		return 0, false
+		return 0, "", false
 	}
 	payload, mac := c.Value[:i], c.Value[i+1:]
 	if subtle.ConstantTimeCompare([]byte(p.sign(payload)), []byte(mac)) != 1 {
-		return 0, false
+		return 0, "", false
 	}
 	parts := strings.Split(payload, ".")
-	if len(parts) != 3 {
-		return 0, false
+	if len(parts) != 4 {
+		return 0, "", false
 	}
 	id, err1 := strconv.ParseInt(parts[0], 10, 64)
 	exp, err2 := strconv.ParseInt(parts[1], 10, 64)
 	if err1 != nil || err2 != nil || !p.Now().Before(time.Unix(exp, 0)) {
-		return 0, false
+		return 0, "", false
 	}
-	return id, true
+	return id, parts[3], true
 }
 
 type session struct {
@@ -245,7 +252,7 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 			http.Error(w, "missing "+xhrHeader+" header", http.StatusForbidden)
 			return
 		}
-		id, ok := p.linkIDFromCookie(r)
+		id, fp, ok := p.linkIDFromCookie(r)
 		if !ok {
 			http.Error(w, "session required", http.StatusUnauthorized)
 			return
@@ -253,6 +260,10 @@ func (p *public) sess(h func(http.ResponseWriter, *http.Request, *session)) http
 		l, root, err := p.Store.LinkByID(id)
 		if err != nil || l.State(p.Now()) != store.StateActive {
 			http.Error(w, msgUnavailable, http.StatusGone)
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(fp), []byte(p.sessionFingerprint(l))) != 1 {
+			http.Error(w, "session required", http.StatusUnauthorized) // the password changed since this session began
 			return
 		}
 		h(w, r, &session{link: l, root: root, lim: p.Throttle.Link(l.ID, l.RateKbps)})

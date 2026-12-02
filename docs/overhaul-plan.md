@@ -91,7 +91,7 @@ smaller chunks on slow links would help and is a separate protocol question).
   link's label as the heading, "Expires 4 Dec 2026, 17:57 (in 3 days)" under it, and the same in the tab title. Done in Phase 2.
   The label's help text in the admin form says it is shown to the customer.
 - **Preview stays a visible button** on every previewable row ("it's useful").
-- **Links become editable** (user, 2026-12-02): mode, label, expiry, quota, rate limit and password can be changed after creation.
+- **Links become editable** (user, 2026-12-02): mode, label, expiry, quota, rate limit and password can be changed after creation. Done: `PATCH /api/links/{id}` and an Edit form under the link's row. Setting, changing or removing the password also ends the sessions that were already open (a session is tied to the password it was opened with), so turning a public share into a restricted one really restricts it; mode and bandwidth changes apply at once to people already inside; revoked links cannot be edited. The form rows were fixed at the same time (a growing label clipped its field to an ellipsis, in the New link form as well).
 
 ## Out of scope
 

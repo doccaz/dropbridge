@@ -107,6 +107,15 @@ dialog.preview pre { margin: 0; padding: var(--s-4); width: 100%; align-self: st
 /* ---- admin ---------------------------------------------------------------------------------------------------- */
 .when { min-width: 11em }
 .row.wrap { flex-wrap: wrap }
+/* form rows: a label sits above its field, fields wrap on narrow screens, and a label that grows is never clipped */
+form .row { flex-wrap: wrap; align-items: flex-end }
+form .row > label { display: flex; flex-direction: column; gap: .25rem; min-width: 0 }
+form .row > label.grow { flex: 1 1 12rem; overflow: visible; white-space: normal; text-overflow: clip }
+form .row > label > input[type=checkbox] { align-self: flex-start }
+form .row > .muted.grow { flex-basis: 12rem; overflow: visible; white-space: normal }
+form.edit { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s-2) var(--s-3); margin: var(--s-2) 0 var(--s-3) }
+form.edit .row:last-child { border-bottom: 0 }
+form.edit select { max-width: 100% }
 .row.wrap > .name-input { flex: 1 1 10rem; width: auto }
 
 /* ---- narrow screens: a file's name gets its own line, so it is never cut to a letter or two ---------------- */

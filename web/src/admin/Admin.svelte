@@ -2,6 +2,7 @@
   import { api, ApiError, getToken, setToken } from '../lib/api.js'
   import { fmtBytes, modeLabel } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
+  import { editState, editBody } from '../lib/linkedit.js'
 
   let authed = $state(!!getToken())
   let tokenInput = $state('')
@@ -30,6 +31,7 @@
 
   // link form
   let form = $state(null)
+  let edit = $state(null) // the edit-link form, or null
   let confirming = $state('') // 'root:3' | 'link:7'
 
   async function guard(fn) {
@@ -139,6 +141,7 @@
 
   // ---- links ---------------------------------------------------------------------
   function newLinkForm(root) {
+    edit = null
     form = { rootId: root.id, rootName: root.name, readOnly: root.readOnly, label: '', subpath: '', mode: root.readOnly ? 'download' : 'both',
       password: '', expiresHours: 24, maxMiB: 0, rateKbps: 0 }
   }
@@ -154,6 +157,30 @@
     if (created) {
       form = null
       notice = 'Link created. Copy it below.'
+      await refresh()
+    }
+  }
+
+  function openEdit(l) {
+    form = null
+    edit = editState(l, roots.find((r) => r.id === l.rootId))
+  }
+  async function saveEdit() {
+    const orig = links.find((l) => l.id === edit.id)
+    const r = editBody(orig, edit)
+    if (r.error) {
+      error = r.error
+      return
+    }
+    if (!r.changed.length) {
+      edit = null
+      notice = 'Nothing was changed.'
+      return
+    }
+    const done = await guard(() => api('PATCH', '/api/links/' + edit.id, r.body))
+    if (done) {
+      edit = null
+      notice = `Link updated (${r.changed.join(', ')}).` + (r.signsOut ? ' People who were already inside have to open it again' + (r.body.password ? ' and enter the password.' : '.') : '')
       await refresh()
     }
   }
@@ -239,16 +266,63 @@
               {#if l.rateKbps} · {fmtBytes(l.rateKbps * 1024)}/s{/if}
               {#if l.maxBytes} · quota {fmtBytes(l.usedBytes)}/{fmtBytes(l.maxBytes)}{/if}</div>
           </div>
-          {#if l.state === 'active'}
-            <button onclick={() => copy(l)}>Copy link</button>
+          {#if l.state === 'active' || l.state === 'expired'}
+            {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={`Copy link for ${l.label || 'this share'}`}>Copy link</button>{/if}
+            <button onclick={() => openEdit(l)} aria-label={`Edit ${l.label || 'this share'}`}>Edit</button>
             {#if confirming === 'link:' + l.id}
               <button class="danger" onclick={() => revoke(l)}>Yes, revoke</button>
               <button onclick={() => (confirming = '')}>No</button>
             {:else}
-              <button class="danger" onclick={() => (confirming = 'link:' + l.id)}>Revoke</button>
+              <button class="danger" onclick={() => (confirming = 'link:' + l.id)} aria-label={`Revoke ${l.label || 'this share'}`}>Revoke</button>
             {/if}
           {/if}
         </div>
+        {#if edit?.id === l.id}
+        <form class="edit" aria-label="Edit link" onsubmit={(e) => { e.preventDefault(); saveEdit() }}>
+          <div class="row"><label class="grow">Label <input type="text" bind:value={edit.label} maxlength="100" />
+              <span class="muted">Shown to the customer as the name of the share.</span></label></div>
+          <div class="row">
+            <label>Mode
+              <select bind:value={edit.mode}>
+                <option value="download">Download only</option>
+                <option value="upload" disabled={edit.readOnly}>Upload only (drop box)</option>
+                <option value="both" disabled={edit.readOnly}>Upload and download</option>
+              </select>
+            </label>
+            <span class="muted grow">Applies at once, also to people who are already inside.</span>
+          </div>
+          <div class="row">
+            <label>Password
+              <select bind:value={edit.pwAction}>
+                <option value="keep">{l.hasPassword ? 'Keep the current password' : 'None (anyone with the link)'}</option>
+                <option value="set">{l.hasPassword ? 'Change it…' : 'Require a password…'}</option>
+                {#if l.hasPassword}<option value="clear">Remove the password</option>{/if}
+              </select>
+            </label>
+            {#if edit.pwAction === 'set'}
+              <label class="grow">New password <input type="password" bind:value={edit.password} autocomplete="new-password" /></label>
+            {/if}
+          </div>
+          {#if edit.pwAction !== 'keep'}
+            <p class="muted">People who are already inside are signed out and have to open the link again{edit.pwAction === 'set' ? ' and enter the password' : ''}.</p>
+          {/if}
+          <div class="row">
+            <label>Expires
+              <select bind:value={edit.expiry}>
+                <option value="keep">Keep ({expiry(l)})</option>
+                <option value="hours">In a number of hours from now…</option>
+                <option value="never">Never</option>
+              </select>
+            </label>
+            {#if edit.expiry === 'hours'}<label>Hours <input type="text" size="5" bind:value={edit.hours} /></label>{/if}
+          </div>
+          <div class="row">
+            <label>Upload quota (MiB, 0 = none) <input type="text" size="6" bind:value={edit.maxMiB} /></label>
+            <label>Speed limit (KiB/s, 0 = none) <input type="text" size="6" bind:value={edit.rateKbps} /></label>
+          </div>
+          <div class="row"><button class="primary">Save changes</button><button type="button" onclick={() => (edit = null)}>Cancel</button></div>
+        </form>
+        {/if}
       {:else}
         <p class="muted">No links yet. Share a folder below, then create a link for it.</p>
       {/each}

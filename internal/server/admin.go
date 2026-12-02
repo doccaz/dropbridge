@@ -84,6 +84,7 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("POST /api/closing", a.auth(a.postClosing))
 	mux.Handle("GET /api/links", a.auth(a.listLinks))
 	mux.Handle("POST /api/links", a.auth(a.createLink))
+	mux.Handle("PATCH /api/links/{id}", a.auth(a.updateLink))
 	mux.Handle("DELETE /api/links/{id}", a.auth(a.revokeLink))
 	if c.UI != nil {
 		mux.Handle("/", c.UI)

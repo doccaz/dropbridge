@@ -226,8 +226,17 @@ The overhaul is planned phase by phase in `docs/overhaul-plan.md`. Phase 1 (beha
 - Admin-only file operations (rename/move/delete/new folder) behind one authorisation seam; trash/undo window.
 - Before making the repository public: scan the tree and history for secrets and personal details (PLAN.md names the domain and tunnel).
 - Sign the v0.1.0 tag if wanted (`git tag -s -f`, then force-push the tag); check the v0.1.0 CI run and the ghcr image.
-- Harvester manifest has not been applied to a real cluster; GOTOOLCHAIN for the user's own shell (system Go 1.24) is undecided.
-- Single-chunk upload on a very slow link shows no ETA until the server confirms (smaller chunks on slow links would help).
 - Web-filter follow-ups: re-check Symantec for files. in a few days; Palo Alto apex lookup optional; Talos only if the customer uses Cisco.
 - Operations: demo link expires 2026-12-02 17:57Z; tear the demo stack down when finished; rotate the plaintext Cloudflare tokens in
   ~/Projetos/cloudflare-tunnel/update-config.sh; domain renews 2027-02-23.
+
+## 2026-12-02: Phase 2, link editing, Harvester test, Go shell
+- Phase 2 done (tokens, base components, selectable dark mode, customer title with project, share and expiry). Preview stays visible.
+- Link editing done (`PATCH /api/links/{id}`, inline Edit form; password change ends open sessions).
+- Harvester manifest tested on the lab (v1.9.0, Longhorn 2-replica PVCs): pod Ready in ~18 s on harv02lab, admin via port-forward, upload,
+  SHA-256, download and Range through the service, state and files survive a pod replacement, namespace and images cleaned up afterwards.
+  The private ghcr package cannot be pulled by the lab without a pull secret: the test imported the image into containerd instead.
+  Findings: the empty shares PVC shows `lost+found` (now hidden); the root of the volume is shared by choosing the top-level folder with no
+  sub-folder (path ""); the distroless image has no shell, so folders must come from the volume itself.
+- Go: `go env -w GOTOOLCHAIN=auto` in the user's environment (the distro default is `local`), so plain `go` fetches the 1.26 toolchain the
+  module needs; the single-chunk ETA on very slow links is accepted as is.

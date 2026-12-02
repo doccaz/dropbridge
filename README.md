@@ -59,6 +59,14 @@ message, `/healthz` stays green, and nothing is deleted. The admin page can exte
 The admin page also shows an activity log (link opened, wrong passwords, downloads, uploads, admin changes). Link
 tokens and passwords are never written to it.
 
+## Changing a share after it exists
+
+**Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota
+and speed limit without making a new link, so the address you already handed out keeps working. A mode or speed change
+applies immediately, also to people who are already connected. Setting, changing or removing the password signs out
+everyone who was inside, so turning a public share into a restricted one really restricts it. A revoked link cannot be
+edited. Each edit is logged ("link_update") with what changed, never with the password.
+
 ## Downloads in each browser
 
 Large files (16 MiB and up) download over several parallel connections, which matters behind slow or

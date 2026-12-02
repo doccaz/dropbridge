@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -142,4 +143,124 @@ func (a *admin) revokeLink(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// updateLink edits a link after it was made: label, mode, password, expiry, quota and bandwidth. Only the
+// fields present in the body change. A new, changed or removed password also ends the sessions that are
+// open (see sessionFingerprint), so making a public share restricted really does shut the door.
+func (a *admin) updateLink(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	var in struct {
+		Label         *string `json:"label"`
+		Mode          *string `json:"mode"`
+		Password      *string `json:"password"`      // set or change
+		ClearPassword bool    `json:"clearPassword"` // remove
+		ExpiresHours  *int    `json:"expiresHours"`  // from now; 0 = never
+		MaxMiB        *int64  `json:"maxMiB"`        // 0 = unlimited
+		RateKbps      *int64  `json:"rateKbps"`      // 0 = unlimited
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	bad := func(msg string) { http.Error(w, msg, http.StatusBadRequest) }
+	var u store.LinkUpdate
+	var changed []string
+	if in.Label != nil {
+		if utf8.RuneCountInString(*in.Label) > 100 {
+			bad("label is too long")
+			return
+		}
+		u.Label = in.Label
+		changed = append(changed, "label")
+	}
+	if in.Mode != nil {
+		m := store.Mode(*in.Mode)
+		u.Mode = &m
+		changed = append(changed, "mode")
+	}
+	switch {
+	case in.Password != nil && in.ClearPassword:
+		bad("set or remove the password, not both")
+		return
+	case in.Password != nil:
+		if *in.Password == "" || len(*in.Password) > 200 {
+			bad("password must be 1 to 200 characters (use clearPassword to remove it)")
+			return
+		}
+		h, err := auth.HashPassword(*in.Password)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		u.PasswordHash = &h
+		changed = append(changed, "password changed")
+	case in.ClearPassword:
+		empty := ""
+		u.PasswordHash = &empty
+		changed = append(changed, "password removed")
+	}
+	if in.ExpiresHours != nil {
+		if *in.ExpiresHours < 0 || *in.ExpiresHours > 24*365 {
+			bad("invalid expiry")
+			return
+		}
+		var t time.Time
+		if *in.ExpiresHours > 0 {
+			t = time.Now().Add(time.Duration(*in.ExpiresHours) * time.Hour).UTC().Truncate(time.Second)
+		}
+		u.ExpiresAt = &t
+		changed = append(changed, "expiry")
+	}
+	if in.MaxMiB != nil {
+		if *in.MaxMiB < 0 || *in.MaxMiB > 1<<24 {
+			bad("invalid quota")
+			return
+		}
+		b := *in.MaxMiB << 20
+		u.MaxBytes = &b
+		changed = append(changed, "quota")
+	}
+	if in.RateKbps != nil {
+		if !transfer.ValidRate(*in.RateKbps) {
+			bad("invalid rate")
+			return
+		}
+		u.RateKbps = in.RateKbps
+		changed = append(changed, "rate")
+	}
+	if len(changed) == 0 {
+		bad("nothing to change")
+		return
+	}
+	switch _, err := a.Store.UpdateLink(id, u); {
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	case errors.Is(err, store.ErrRevoked):
+		http.Error(w, "this link is revoked; make a new one", http.StatusConflict)
+		return
+	case errors.Is(err, store.ErrBadMode):
+		bad("mode must be download, upload or both")
+		return
+	case errors.Is(err, store.ErrModeNotAllowed):
+		bad("this folder is read-only: only download links are allowed")
+		return
+	case err != nil:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	l, root, err := a.Store.LinkByID(id)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	a.audit(r, id, "link_update", strings.Join(changed, ", "), 0)
+	writeJSON(w, http.StatusOK, a.viewOf(l, root.Name))
 }

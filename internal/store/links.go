@@ -12,6 +12,7 @@ var (
 	ErrModeNotAllowed = errors.New("link mode exceeds the folder's permission")
 	ErrQuota          = errors.New("upload quota exceeded")
 	ErrInUse          = errors.New("in use")
+	ErrRevoked        = errors.New("link is revoked")
 )
 
 type Mode string
@@ -234,4 +235,61 @@ func (s *Store) DeleteRootAndLinks(id int64) error {
 		return ErrNotFound
 	}
 	return tx.Commit()
+}
+
+// LinkUpdate changes an existing link. A nil field is left alone; PasswordHash "" removes the password and a
+// zero ExpiresAt removes the expiry. Which folder a link points at, its sub-folder and its token cannot change.
+type LinkUpdate struct {
+	Label        *string
+	Mode         *Mode
+	PasswordHash *string
+	ExpiresAt    *time.Time
+	MaxBytes     *int64
+	RateKbps     *int64
+}
+
+// UpdateLink applies u with the same rules as CreateLink (a read-only folder keeps download-only links) and
+// returns the link as stored. A revoked link cannot be edited.
+func (s *Store) UpdateLink(id int64, u LinkUpdate) (Link, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Link{}, err
+	}
+	defer tx.Rollback()
+	l, root, err := scanJoined(tx.QueryRow(joinedCols+` WHERE l.id=?`, id))
+	if err != nil {
+		return Link{}, err
+	}
+	if l.Revoked {
+		return Link{}, ErrRevoked
+	}
+	if u.Label != nil {
+		l.Label = *u.Label
+	}
+	if u.Mode != nil {
+		if !validMode(*u.Mode) {
+			return Link{}, ErrBadMode
+		}
+		l.Mode = *u.Mode
+	}
+	if l.Mode != ModeDownload && root.ReadOnly {
+		return Link{}, ErrModeNotAllowed
+	}
+	if u.PasswordHash != nil {
+		l.PasswordHash, l.HasPassword = *u.PasswordHash, *u.PasswordHash != ""
+	}
+	if u.ExpiresAt != nil {
+		l.ExpiresAt = u.ExpiresAt.UTC()
+	}
+	if u.MaxBytes != nil {
+		l.MaxBytes = *u.MaxBytes
+	}
+	if u.RateKbps != nil {
+		l.RateKbps = *u.RateKbps
+	}
+	if _, err := tx.Exec(`UPDATE links SET label=?, mode=?, password_hash=?, expires_at=?, max_bytes=?, rate_kbps=? WHERE id=?`,
+		l.Label, string(l.Mode), l.PasswordHash, unix(l.ExpiresAt), l.MaxBytes, l.RateKbps, id); err != nil {
+		return Link{}, err
+	}
+	return l, tx.Commit()
 }
