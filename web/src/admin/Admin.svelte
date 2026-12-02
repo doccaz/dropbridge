@@ -20,6 +20,7 @@
     noticeAction = action
   }
   let roots = $state([])
+  let disk = $state(null)
   let links = $state([])
   let globalKbps = $state(0)
   let globalInput = $state('0')
@@ -48,6 +49,7 @@
   let edit = $state(null) // the edit-link form, or null
   let route = $state(parseHash(location.hash)) // {view:'shares'} | {view:'about'} | {view:'files', root, path}
   const view = $derived(route.view)
+  const diskOf = (r) => disk?.roots.find((d) => d.id === r.id && d.totalBytes > 0)
   const fsShare = $derived(route.view === 'files' ? roots.find((r) => r.id === route.root) : null)
   const show = (v) => {
     route = { view: v }
@@ -106,6 +108,7 @@
       globalInput = String(s.globalKbps)
       closing = await api('GET', '/api/closing').catch(() => null)
       netShares = await api('GET', '/api/network-shares').catch(() => null)
+      disk = await api('GET', '/api/disk').catch(() => null)
       publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
       publicInput = publicUrl
       if (showAudit) await loadAudit(false)
@@ -430,12 +433,19 @@
     </div>
 
     <h2>Shared folders</h2>
+    {#if disk?.roots.some((d) => d.low)}
+      <div class="card warn" role="alert">
+        <strong>Low disk space.</strong> Customers' uploads are being refused on {disk.roots.filter((d) => d.low).map((d) => d.name).join(', ')}
+        (less than {fmtBytes(disk.minFreeBytes)} free). Free some room or change the margin with <code>--min-free-mb</code>.
+        Files you deleted stay in each share's trash until they expire and still use space.
+      </div>
+    {/if}
     <div class="card">
       {#each roots as r (r.id)}
         <div class="row wrap list">
           <div class="info">
             <strong>{r.name}</strong> {#if r.readOnly}<span class="pill">read-only</span>{/if}{#if networkOf(r)}<span class="pill" title={`On the network: ${networkOf(r).source}`}>{networkOf(r).kind === 'nfs' ? 'NFS' : networkOf(r).kind === 'smb' ? 'SMB' : 'Network'}</span>{/if}
-            <div class="muted">{r.path}</div>
+            <div class="muted">{r.path}{#if diskOf(r)} · {fmtBytes(diskOf(r).freeBytes)} free of {fmtBytes(diskOf(r).totalBytes)}{/if}</div>
           </div>
           <div class="actions">
           <button onclick={() => openFiles(r)} aria-label={`Browse files in ${r.name}`}>Browse files</button>

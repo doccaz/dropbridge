@@ -115,3 +115,44 @@ func TestDeletingLinkCascadesUploads(t *testing.T) {
 		t.Fatalf("uploads must cascade: %+v", all)
 	}
 }
+
+func TestPendingBytes(t *testing.T) {
+	s := open(t)
+	a := mkRoot(t, s, "a", false)
+	b := mkRoot(t, s, "b", false)
+	la, _ := s.CreateLink(NewLink{Token: "ta", RootID: a.ID, Mode: ModeBoth})
+	la2, _ := s.CreateLink(NewLink{Token: "ta2", RootID: a.ID, Mode: ModeBoth})
+	lb, _ := s.CreateLink(NewLink{Token: "tb", RootID: b.ID, Mode: ModeBoth})
+	mk := func(id string, l Link, size, chunk int64) Upload {
+		u, err := s.CreateUpload(NewUpload{ID: id, LinkID: l.ID, ResumeKey: id, RelPath: id, Size: size, ChunkSize: chunk})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	u1 := mk("aaaaaaaaaaaaaaa1", la, 1000, 100) // 10 chunks
+	mk("aaaaaaaaaaaaaaa2", la2, 250, 100)       // 3 chunks, the last is 50 bytes
+	mk("bbbbbbbbbbbbbbb1", lb, 400, 100)
+	got, err := s.PendingBytes()
+	if err != nil || got[a.Path] != 1250 || got[b.Path] != 400 {
+		t.Fatalf("nothing received yet: %v %v", got, err)
+	}
+	for i := 0; i < 4; i++ { // four chunks of 100 arrive
+		s.MarkChunk(u1.ID, i)
+	}
+	got, _ = s.PendingBytes()
+	if got[a.Path] != 850 {
+		t.Fatalf("received chunks are no longer pending: %v", got)
+	}
+	s.MarkChunk("aaaaaaaaaaaaaaa2", 2) // the short last chunk counts as 50, not 100
+	got, _ = s.PendingBytes()
+	if got[a.Path] != 800 {
+		t.Fatalf("the last, shorter chunk: %v", got)
+	}
+	s.DeleteUpload("aaaaaaaaaaaaaaa1")
+	s.DeleteUpload("aaaaaaaaaaaaaaa2")
+	got, _ = s.PendingBytes()
+	if _, ok := got[a.Path]; ok || got[b.Path] != 400 {
+		t.Fatalf("a finished or aborted upload reserves nothing: %v", got)
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/doccaz/dropbridge/internal/auth"
@@ -52,11 +53,18 @@ type PublicConfig struct {
 	ChunkCap       int64         // optional upper bound on the advertised chunk size (smaller is always safe)
 	MaxZipEntries  int           // files allowed in one folder download (default 100000)
 	Gate           *Gate         // optional: when closed, /s/* and /api/* are refused (health stays up)
+	// MinFree is how much room (bytes) must stay free on the disk after a new upload; 0 switches the guard off.
+	MinFree int64
+	// Space reports a file system's size and free bytes (ok=false: unknown). Device identifies the file system
+	// holding a path. Both default to the real thing; tests replace them.
+	Space  func(path string) (total, free int64, ok bool)
+	Device func(path string) uint64
 }
 
 type public struct {
 	PublicConfig
-	idle http.Handler
+	idle   http.Handler
+	diskMu sync.Mutex // makes "is there room" and "reserve it" one step across parallel upload starts
 }
 
 func NewPublic(c PublicConfig) http.Handler {
@@ -68,6 +76,12 @@ func NewPublic(c PublicConfig) http.Handler {
 	}
 	if c.Throttle == nil {
 		c.Throttle = throttle.NewGroup()
+	}
+	if c.Space == nil {
+		c.Space = newSpaceProbe(func(path string) (int64, int64, error) { return diskSpaceErr(path) }, 3*time.Second, 2*time.Second, time.Now)
+	}
+	if c.Device == nil {
+		c.Device = deviceOf
 	}
 	if c.Attempts == nil {
 		c.Attempts = auth.NewLimiter(10, 10*time.Minute)
@@ -493,6 +507,12 @@ func (p *public) uploadInit(w http.ResponseWriter, r *http.Request, s *session) 
 		writeJSON(w, http.StatusOK, p.viewUpload(s, u))
 		return
 	}
+	p.diskMu.Lock()
+	defer p.diskMu.Unlock()
+	if !p.enoughRoom(s, in.Size) {
+		http.Error(w, msgServerFull, http.StatusInsufficientStorage)
+		return
+	}
 	if err := p.Store.ReserveBytes(s.link.ID, in.Size); err != nil {
 		if errors.Is(err, store.ErrQuota) {
 			http.Error(w, "upload quota exceeded", http.StatusRequestEntityTooLarge)
@@ -511,6 +531,10 @@ func (p *public) uploadInit(w http.ResponseWriter, r *http.Request, s *session) 
 	id := newID()
 	if err := sp.Stage(id, in.Size); err != nil {
 		p.Store.ReleaseBytes(s.link.ID, in.Size)
+		if isNoSpace(err) {
+			http.Error(w, msgServerFull, http.StatusInsufficientStorage)
+			return
+		}
 		http.Error(w, "cannot start upload", http.StatusInternalServerError)
 		return
 	}
@@ -554,6 +578,8 @@ func (p *public) uploadChunk(w http.ResponseWriter, r *http.Request, s *session)
 	if err := sp.WriteChunk(u.ID, off, body, want); err != nil {
 		if errors.Is(err, files.ErrChunkSize) {
 			http.Error(w, fmt.Sprintf("chunk must be exactly %d bytes", want), http.StatusBadRequest)
+		} else if isNoSpace(err) {
+			http.Error(w, msgServerFull, http.StatusInsufficientStorage)
 		} else if r.Context().Err() == nil {
 			http.Error(w, "write failed", http.StatusBadRequest)
 		}

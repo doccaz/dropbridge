@@ -3,6 +3,15 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- Disk guard: an upload that would leave less than `--min-free-mb` (default 1024 MiB, 0 switches it off) free is refused
+  with a plain "server is nearly full" message (HTTP 507). Room that unfinished uploads still need is counted, so many
+  parallel uploads cannot all pass. The disk is read through a bounded, cached probe, so a dropped network mount cannot
+  hang an upload start (it fails open) or the Network shares tab. Customers never see sizes.
+- The admin page shows free space for each shared folder and warns when uploads are being refused.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added

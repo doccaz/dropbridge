@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -143,6 +144,36 @@ func (s *Store) StaleUploads(before time.Time) ([]Upload, error) {
 			return nil, err
 		}
 		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// PendingBytes is how much room the unfinished uploads still need, per folder they are staged in (the share's
+// path joined with the link's subfolder). Staging files are sparse, so the disk does not shrink as they are
+// created: only the chunks that have not arrived yet are counted, the arrived ones are already on the disk.
+func (s *Store) PendingBytes() (map[string]int64, error) {
+	rows, err := s.db.Query(`SELECT u.size, u.chunk_size, u.received, r.path, l.subpath FROM uploads u
+		JOIN links l ON l.id = u.link_id JOIN roots r ON r.id = l.root_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		u := Upload{}
+		var root, sub string
+		if err := rows.Scan(&u.Size, &u.ChunkSize, &u.Received, &root, &sub); err != nil {
+			return nil, err
+		}
+		left := u.Size
+		for i := 0; i < u.NumChunks(); i++ {
+			if u.Has(i) {
+				left -= min(u.ChunkSize, u.Size-int64(i)*u.ChunkSize)
+			}
+		}
+		if left > 0 {
+			out[filepath.Join(root, sub)] += left
+		}
 	}
 	return out, rows.Err()
 }

@@ -57,6 +57,7 @@ func main() {
 		closeAfter = flag.Duration("close-after", envDuration("DROPBRIDGE_CLOSE_AFTER"), "stop serving customers this long after FIRST start (e.g. 72h); later restarts keep the deadline; change it in the admin UI")
 		publicURL  = flag.String("public-url", env("DROPBRIDGE_PUBLIC_URL", ""), "address customers use, e.g. https://files.example.org; the admin UI builds copied links from it (can be changed there)")
 		trashDays  = flag.Int("trash-days", envInt("DROPBRIDGE_TRASH_DAYS", 7), "how many days what the administrator deletes stays recoverable in the share's trash")
+		minFreeMB  = flag.Int("min-free-mb", envInt("DROPBRIDGE_MIN_FREE_MB", 1024), "refuse an upload that would leave less than this many MiB free on the disk (0 switches the guard off)")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 		showVer    = flag.Bool("version", false, "print the version, project address and licence, then exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
@@ -146,9 +147,9 @@ func main() {
 		log.Fatalf("--public-url: %v", err)
 	}
 
-	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html")})
+	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html"), MinFree: int64(*minFreeMB) << 20})
 	commit, built := buildInfo()
-	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
+	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, MinFree: int64(*minFreeMB) << 20, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
 		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})
 
 	bg, cancelBG := context.WithCancel(context.Background())

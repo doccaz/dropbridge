@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Network file systems are mounted by the operating system (or the container runtime), never by dropbridge: it
@@ -235,5 +236,12 @@ func (a *admin) spaceOf(path string) (int64, int64) {
 	if a.Space != nil {
 		return a.Space(path)
 	}
-	return diskSpace(path)
+	// a dropped network mount can block statfs indefinitely: ask through the bounded, cached probe
+	if _, free, ok := adminSpace(path); ok {
+		total, _, _ := adminSpace(path)
+		return total, free
+	}
+	return 0, 0
 }
+
+var adminSpace = newSpaceProbe(diskSpaceErr, 3*time.Second, 5*time.Second, time.Now)

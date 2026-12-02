@@ -84,6 +84,7 @@ name that is not on its list.
 | `--parent` | `DROPBRIDGE_PARENT` | current directory |
 | `--public-addr` | `DROPBRIDGE_PUBLIC_ADDR` | `:8080` |
 | `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
+| `--min-free-mb` | `DROPBRIDGE_MIN_FREE_MB` | 1024 (refuse uploads that leave less free; 0 = off) |
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
 | `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
 | `--public-url` | `DROPBRIDGE_PUBLIC_URL` | none (e.g. `https://files.example.org`: the address customers use; the admin UI builds copied links from it and you can change it there) |

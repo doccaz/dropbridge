@@ -3,7 +3,7 @@
 // throws ApiError; `putChunk(path, blob, {onProgress, signal})` resolves or throws ApiError.
 
 const RETRY_DELAYS = [500, 1000, 2000, 4000, 8000, 16000]
-const FATAL = new Set([400, 403, 404, 409, 413]) // retrying cannot help
+const FATAL = new Set([400, 403, 404, 409, 413, 507]) // retrying cannot help (507: the server's disk is full)
 const SESSION_LOST = new Set([401, 410])
 // Chunks are planned to take tens of seconds, so the estimate is taken over minutes, not seconds.
 const SPEED_WINDOW_MS = 180_000

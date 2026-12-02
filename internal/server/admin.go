@@ -48,6 +48,7 @@ type AdminConfig struct {
 	TrashKeepDays int                                   // how long deleted items stay recoverable; 0 means 7
 	Mounts        MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
 	Space         func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
+	MinFree       int64                                 // the upload guard's margin in bytes (0: off); the disk page warns at it
 }
 
 type admin struct {
@@ -80,6 +81,7 @@ func (a *admin) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.Handle("GET /api/roots", a.auth(a.listRoots))
+	mux.Handle("GET /api/disk", a.auth(a.disk))
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
 	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
 	mux.Handle("GET /api/browse", a.auth(a.browse))
@@ -285,4 +287,28 @@ func (a *admin) putSettings(w http.ResponseWriter, r *http.Request) {
 	a.Throttle.SetGlobal(in.GlobalKbps)
 	a.audit(r, 0, "bandwidth", strconv.FormatInt(in.GlobalKbps, 10)+" KiB/s", 0)
 	writeJSON(w, http.StatusOK, map[string]any{"globalKbps": in.GlobalKbps})
+}
+
+// disk reports the free space under every shared folder, and marks the ones at or below the upload guard's
+// margin: from there customers' uploads are refused. A disk that cannot be read is never marked low.
+// Deleted items stay in each share's trash until they expire and use space too.
+func (a *admin) disk(w http.ResponseWriter, r *http.Request) {
+	roots, err := a.Store.ListRoots()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	type rv struct {
+		ID         int64  `json:"id"`
+		Name       string `json:"name"`
+		TotalBytes int64  `json:"totalBytes"`
+		FreeBytes  int64  `json:"freeBytes"`
+		Low        bool   `json:"low"`
+	}
+	out := make([]rv, 0, len(roots))
+	for _, root := range roots {
+		total, free := a.spaceOf(root.Path)
+		out = append(out, rv{root.ID, root.Name, total, free, a.MinFree > 0 && total > 0 && free <= a.MinFree})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"minFreeBytes": a.MinFree, "roots": out})
 }
