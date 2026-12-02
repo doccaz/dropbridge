@@ -3,7 +3,7 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-02
 
 ### Added
 - **Download limits and one-time links** (schema v8): a link can serve a set number of files, and a limit of 1 makes a
