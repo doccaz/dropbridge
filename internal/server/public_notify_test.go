@@ -62,6 +62,24 @@ func (h *hook) waitFor(t *testing.T, n int) {
 
 func (h *hook) settle() { time.Sleep(150 * time.Millisecond) }
 
+// waitKind waits (up to a few seconds) until at least n notifications of a kind have arrived, then lingers a moment
+// so an extra one that should not exist has the chance to show up. A fixed sleep alone is a race on a slow machine.
+func (h *hook) waitKind(kind string, n int) {
+	count := func() int {
+		c := 0
+		for _, k := range h.kinds() {
+			if k == kind {
+				c++
+			}
+		}
+		return c
+	}
+	for i := 0; i < 400 && count() < n; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.settle()
+}
+
 func (h *hook) snapshot() []map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -119,7 +137,9 @@ func TestFirstOpenIsAnnouncedOnceAndOnlyAfterALogin(t *testing.T) {
 
 func TestUploadsAreAnnouncedAsOneMessageWithoutTheLinkAddress(t *testing.T) {
 	h := newHook(t)
-	e := newPenv(t, func(c *PublicConfig) { c.Notify = h.notifierWindow(t, 600*time.Millisecond) })
+	// an hour-long window: nothing is sent until the notifier is closed, so the test does not depend on how fast the machine is
+	n := h.notifierWindow(t, time.Hour)
+	e := newPenv(t, func(c *PublicConfig) { c.Notify = n })
 	e.link("tok-up", store.ModeBoth, func(n *store.NewLink) { n.Label = "ACME" })
 	c := e.client()
 	c.login("tok-up", "")
@@ -129,8 +149,8 @@ func TestUploadsAreAnnouncedAsOneMessageWithoutTheLinkAddress(t *testing.T) {
 			t.Fatalf("%d: %d", i, w.Code)
 		}
 	}
-	h.waitFor(t, 2) // first_open and one batched upload message
-	time.Sleep(800 * time.Millisecond)
+	n.Close(5 * time.Second) // sends the one batch that is waiting and waits for the delivery
+	h.waitFor(t, 2)          // first_open and one batched upload message
 	var up map[string]any
 	for _, ev := range h.snapshot() {
 		if ev["event"] == "upload" {
@@ -158,8 +178,8 @@ func TestQuotaFullIsAnnouncedOncePerCrossing(t *testing.T) {
 	e.link("tok-q", store.ModeBoth, func(n *store.NewLink) { n.MaxBytes = 150; n.Label = "Q" })
 	c := e.client()
 	c.login("tok-q", "")
-	count := func() int {
-		h.settle()
+	count := func(want int) int {
+		h.waitKind("quota_full", want)
 		n := 0
 		for _, k := range h.kinds() {
 			if k == "quota_full" {
@@ -175,7 +195,7 @@ func TestQuotaFullIsAnnouncedOncePerCrossing(t *testing.T) {
 			t.Fatal(w.Code)
 		}
 	}
-	if n := count(); n != 1 {
+	if n := count(1); n != 1 {
 		t.Fatalf("four refusals, %d announcements", n)
 	}
 	c.do("DELETE", "/api/uploads/"+u.ID, nil, nil) // room again
@@ -185,7 +205,7 @@ func TestQuotaFullIsAnnouncedOncePerCrossing(t *testing.T) {
 	if w := c.json("POST", "/api/uploads", map[string]any{"path": "c.bin", "size": 100, "resumeKey": "3"}); w.Code != 413 {
 		t.Fatal(w.Code)
 	}
-	if n := count(); n != 2 {
+	if n := count(2); n != 2 {
 		t.Fatalf("a second crossing is a second announcement: %d", n)
 	}
 }
@@ -198,8 +218,8 @@ func TestLowDiskIsAnnouncedOncePerCrossing(t *testing.T) {
 	d.link("tok-d", store.ModeBoth, nil)
 	c := d.client()
 	c.login("tok-d", "")
-	lows := func() int {
-		h.settle()
+	lows := func(want int) int {
+		h.waitKind("low_disk", want)
 		n := 0
 		for _, k := range h.kinds() {
 			if k == "low_disk" {
@@ -213,7 +233,7 @@ func TestLowDiskIsAnnouncedOncePerCrossing(t *testing.T) {
 			t.Fatal(code)
 		}
 	}
-	if n := lows(); n != 1 {
+	if n := lows(1); n != 1 {
 		t.Fatalf("three refusals, %d announcements", n)
 	}
 	d.free = 1000 // room again
@@ -224,7 +244,7 @@ func TestLowDiskIsAnnouncedOncePerCrossing(t *testing.T) {
 	if code := d.init(c, "big2.bin", 90, "kz"); code != 507 {
 		t.Fatal(code)
 	}
-	if n := lows(); n != 2 {
+	if n := lows(2); n != 2 {
 		t.Fatalf("a second crossing is a second announcement: %d", n)
 	}
 }
