@@ -65,6 +65,8 @@ type PublicConfig struct {
 	Notify *notify.Notifier
 	// DirectMax is the longest a direct download link may live; 0 turns direct links off (also for ones already handed out).
 	DirectMax time.Duration
+	// DeleteUploadsAfter is how long uploads are kept (0 = forever); it is only told to customers, the sweep is separate.
+	DeleteUploadsAfter time.Duration
 }
 
 type public struct {
@@ -343,6 +345,8 @@ type meView struct {
 	// download limit (0 = none) and how many are used; a limited link has no previews, ZIPs or direct links
 	MaxDownloads  int64 `json:"maxDownloads"`
 	UsedDownloads int64 `json:"usedDownloads"`
+	// how many days an upload is kept before it is deleted automatically; 0 = for good (or nothing can be uploaded)
+	DeleteAfterDays int `json:"deleteAfterDays"`
 }
 
 func (p *public) effectiveRate(l store.Link) int64 {
@@ -371,7 +375,7 @@ func (p *public) meOf(s *session) meView {
 		RateKbps: s.link.RateKbps, ChunkSize: plan.ChunkSize, Parallel: plan.Parallel,
 		MaxBytes: s.link.MaxBytes, UsedBytes: s.link.UsedBytes, ExpiresAt: s.link.ExpiresAt,
 		Message: s.link.Message, AllowedTypes: splitTypes(s.link.AllowedTypes), MaxFileBytes: s.link.MaxFileBytes,
-		DirectMaxMinutes: p.directMinutes(s), MaxDownloads: s.link.MaxDownloads, UsedDownloads: s.link.UsedDownloads}
+		DirectMaxMinutes: p.directMinutes(s), MaxDownloads: s.link.MaxDownloads, UsedDownloads: s.link.UsedDownloads, DeleteAfterDays: p.deleteAfterDays(s)}
 }
 
 // me is what a returning page (a reload, a new tab) asks for. Unlike the response to starting a session it
@@ -908,4 +912,12 @@ func (p *public) claim(w http.ResponseWriter, r *http.Request, s *session, rel s
 		p.Notify.Notify(notify.Event{Kind: notify.UsedUp, LinkID: s.link.ID, Link: s.link.Label})
 	}
 	return true
+}
+
+// deleteAfterDays rounds up: a customer is never promised more time than the files get.
+func (p *public) deleteAfterDays(s *session) int {
+	if p.DeleteUploadsAfter <= 0 || !s.link.CanUpload(s.root) {
+		return 0
+	}
+	return int((p.DeleteUploadsAfter + 24*time.Hour - 1) / (24 * time.Hour))
 }

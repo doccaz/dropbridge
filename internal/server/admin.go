@@ -36,22 +36,25 @@ func HashToken(tok string) string {
 }
 
 type AdminConfig struct {
-	Store         *store.Store
-	Parent        string   // only directories beneath this can become roots
-	TokenHash     string   // HashToken of the admin token
-	AllowedHosts  []string // extra Host header values accepted (default: loopback only)
-	UI            http.Handler
-	OnRevoke      func(linkID int64)                    // optional: called after a link is revoked
-	Throttle      *throttle.Group                       // optional: enables the global bandwidth setting
-	Gate          *Gate                                 // optional: enables the closing-time controls
-	Now           func() time.Time                      // test hook; defaults to time.Now
-	About         AboutInfo                             // version, commit and build time shown on the About page
-	Authorizer    Authorizer                            // who may change files; nil allows the one administrator everything
-	TrashKeepDays int                                   // how long deleted items stay recoverable; 0 means 7
-	Mounts        MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
-	Space         func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
-	Notify        *notify.Notifier                      // optional: status and test endpoints for the webhook
-	MinFree       int64                                 // the upload guard's margin in bytes (0: off); the disk page warns at it
+	Store              *store.Store
+	Parent             string   // only directories beneath this can become roots
+	TokenHash          string   // HashToken of the admin token
+	AllowedHosts       []string // extra Host header values accepted (default: loopback only)
+	UI                 http.Handler
+	OnRevoke           func(linkID int64)                    // optional: called after a link is revoked
+	Throttle           *throttle.Group                       // optional: enables the global bandwidth setting
+	Gate               *Gate                                 // optional: enables the closing-time controls
+	Now                func() time.Time                      // test hook; defaults to time.Now
+	About              AboutInfo                             // version, commit and build time shown on the About page
+	Authorizer         Authorizer                            // who may change files; nil allows the one administrator everything
+	TrashKeepDays      int                                   // how long deleted items stay recoverable; 0 means 7
+	Mounts             MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
+	Space              func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
+	Notify             *notify.Notifier                      // optional: status and test endpoints for the webhook
+	DeleteUploadsAfter time.Duration                         // retention as configured, for the status line (the sweeps run in main)
+	ForgetIPsAfter     time.Duration
+	RetentionDryRun    bool
+	MinFree            int64 // the upload guard's margin in bytes (0: off); the disk page warns at it
 }
 
 type admin struct {
@@ -85,6 +88,7 @@ func (a *admin) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.Handle("GET /api/roots", a.auth(a.listRoots))
 	mux.Handle("GET /api/disk", a.auth(a.disk))
+	mux.Handle("GET /api/retention", a.auth(a.retention))
 	mux.Handle("GET /api/notify", a.auth(a.notifyStatus))
 	mux.Handle("POST /api/notify/test", a.auth(a.notifyTest))
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
@@ -336,4 +340,20 @@ func (a *admin) notifyTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// retention reports what the automatic clean-up is set to, so the admin page can say it (both off by default).
+func (a *admin) retention(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"uploadsAfterHours": ceilHours(a.DeleteUploadsAfter), // rounded up, so a setting under an hour does not read as "off"
+		"ipsAfterHours":     ceilHours(a.ForgetIPsAfter),
+		"dryRun":            a.RetentionDryRun,
+	})
+}
+
+func ceilHours(d time.Duration) int {
+	if d <= 0 {
+		return 0
+	}
+	return int((d + time.Hour - 1) / time.Hour)
 }

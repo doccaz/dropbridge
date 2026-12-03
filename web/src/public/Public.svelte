@@ -436,6 +436,7 @@
         <input bind:this={fileInput} type="file" multiple hidden accept={acceptAttr(me.allowedTypes)} onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
         <input bind:this={dirInput} type="file" webkitdirectory hidden onchange={(e) => { addFiles([...e.target.files]); e.target.value = '' }} />
         {#if rulesLine(me)}<p class="muted">{rulesLine(me)}</p>{/if}
+        {#if me.deleteAfterDays}<p class="muted">{t('pub.retention', { n: me.deleteAfterDays })}</p>{/if}
         {#if skippedNote}<p class="notice" role="status">{t('rules.skipped', { n: skippedNote })}</p>{/if}
         {#if me.maxBytes}<p class="muted">{t('pub.quota', { used: fmtBytes(me.usedBytes), max: fmtBytes(me.maxBytes) })}</p>{/if}
         {#if me.rateKbps}<p class="muted">{t('pub.rateLimit', { rate: fmtBytes(me.rateKbps * 1024) + '/s' })}</p>{/if}

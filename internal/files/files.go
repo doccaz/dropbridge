@@ -315,3 +315,40 @@ func (s *Space) OpenStaged(id string) (*os.File, error) {
 	}
 	return s.root.Open(p)
 }
+
+// ErrNotRegular means the name is there but is not a plain file (a folder, a link, a device).
+var ErrNotRegular = errors.New("not a regular file")
+
+// StatRegular describes a plain file inside the space without following a link at its end: a link, a folder or
+// anything else is refused, so the answer is about the thing at that name and not about where it might point.
+func (s *Space) StatRegular(rel string) (os.FileInfo, error) {
+	rel, err := CleanRel(rel)
+	if err != nil || rel == "" {
+		return nil, ErrBadName
+	}
+	st, err := s.root.Lstat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, ErrNotRegular
+	}
+	return st, nil
+}
+
+// RemoveRegular deletes a plain file inside the space for good (retention uses it: there is no trash). It removes the
+// name it was given, never what a link might point at, and leaves folders alone.
+func (s *Space) RemoveRegular(rel string) error {
+	if _, err := s.StatRegular(rel); err != nil {
+		return err
+	}
+	rel, _ = CleanRel(rel)
+	err := s.root.Remove(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrNotFound
+	}
+	return err
+}

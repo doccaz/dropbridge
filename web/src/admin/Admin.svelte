@@ -26,6 +26,7 @@
   let roots = $state([])
   let disk = $state(null)
   let notifyInfo = $state(null)
+  let retention = $state(null)
   let links = $state([])
   let globalKbps = $state(0)
   let globalInput = $state('0')
@@ -115,6 +116,7 @@
       netShares = await api('GET', '/api/network-shares').catch(() => null)
       disk = await api('GET', '/api/disk').catch(() => null)
       notifyInfo = await api('GET', '/api/notify').catch(() => null)
+      retention = await api('GET', '/api/retention').catch(() => null)
       publicUrl = (await api('GET', '/api/public-url').catch(() => ({ url: '' }))).url
       publicInput = publicUrl
       if (showAudit) await loadAudit(false)
@@ -313,6 +315,8 @@
     const all = csv.split(',')
     return all.slice(0, 3).join(' ') + (all.length > 3 ? ` +${all.length - 3}` : '')
   }
+  // 720 hours reads better as 30 days; a number of hours that is not whole days is said in hours
+  const retWhen = (kind, hours) => (hours % 24 === 0 ? t(`adm.ret${kind}Days`, { n: hours / 24 }) : t(`adm.ret${kind}Hours`, { n: hours }))
   const labelOf = (l) => l.label || t('common.thisShare')
   const stateLabel = (st) => (t('adm.state.' + st) === 'adm.state.' + st ? st : t('adm.state.' + st))
 
@@ -661,6 +665,17 @@
         <button onclick={saveGlobal}>{t('adm.apply')}</button>
       </div>
       <p class="muted">{t('adm.bandwidthHelp', { x: globalKbps ? fmtBytes(globalKbps * 1024) + '/s' : t('common.unlimited') })}</p>
+    </div>
+
+    <h2>{t('adm.retention')}</h2>
+    <div class="card">
+      {#if retention && (retention.uploadsAfterHours || retention.ipsAfterHours)}
+        {#if retention.uploadsAfterHours}<p>{retWhen('Uploads', retention.uploadsAfterHours)}{#if retention.dryRun} <strong>{t('adm.retDry')}</strong>{/if}</p>{/if}
+        {#if retention.ipsAfterHours}<p>{retWhen('Ips', retention.ipsAfterHours)}</p>{/if}
+        {#if retention.uploadsAfterHours}<p class="muted">{t('adm.retNote')}</p>{/if}
+      {:else}
+        <p class="muted">{t('adm.retOff')}</p>
+      {/if}
     </div>
 
     <h2>{t('adm.notifications')}</h2>

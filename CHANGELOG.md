@@ -3,6 +3,17 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [0.7.0] - 2026-12-02
+
+### Added
+- **Retention** (opt-in, no schema change): `--delete-uploads-after` deletes files customers uploaded once they are that old,
+  and `--forget-ips-after` blanks client addresses in the activity log. Only files that arrived through an upload are
+  considered, and only if still exactly what arrived (a plain file, the recorded size, not written since); anything else is
+  kept and its record dropped. Read-only and unavailable shares are skipped, folders are never removed, each deletion is
+  audited with no address. `--retention-dry-run` only logs what would be deleted; on start the log says how many files and
+  bytes, and the first real sweep waits two minutes. The customer page tells people how long their uploads are kept; the
+  admin page shows the setting.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

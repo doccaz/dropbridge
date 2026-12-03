@@ -71,6 +71,9 @@ func main() {
 		notifyURL  = flag.String("notify-url", env("DROPBRIDGE_NOTIFY_URL", ""), "webhook that is told about uploads, first openings, full quotas and low disk (Slack, Discord, ntfy or generic JSON). It is a secret: prefer the environment variable, which does not show in the process list")
 		notifyFmt  = flag.String("notify-format", env("DROPBRIDGE_NOTIFY_FORMAT", "auto"), "auto, slack, discord, ntfy or json (auto picks from the address)")
 		directMax  = flag.Duration("direct-link-max", envDurationOr("DROPBRIDGE_DIRECT_LINK_MAX", 24*time.Hour), "the longest a direct download link (a signed address for one file, for scripts and servers) may live; 0 turns direct links off")
+		delUploads = flag.Duration("delete-uploads-after", envDurationOr("DROPBRIDGE_DELETE_UPLOADS_AFTER", 0), "delete files customers uploaded this long after they arrived (0 = never). Only files that arrived through an upload, and are unchanged, are ever deleted; try --retention-dry-run first")
+		forgetIPs  = flag.Duration("forget-ips-after", envDurationOr("DROPBRIDGE_FORGET_IPS_AFTER", 0), "blank the client address in the activity log after this long (0 = keep it)")
+		retDry     = flag.Bool("retention-dry-run", os.Getenv("DROPBRIDGE_RETENTION_DRY_RUN") == "1", "with --delete-uploads-after: only log what would be deleted, delete nothing")
 		resetAdmn  = flag.Bool("reset-admin-token", false, "generate a new admin token and exit")
 		showVer    = flag.Bool("version", false, "print the version, project address and licence, then exit")
 		health     = flag.Bool("healthcheck", false, "probe the public listener's /healthz and exit 0 if healthy (for container health checks)")
@@ -168,9 +171,9 @@ func main() {
 		log.Printf("notifications on (%s)", notifier.Describe())
 	}
 	defer notifier.Close(5 * time.Second)
-	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html"), MinFree: int64(*minFreeMB) << 20, Notify: notifier, DirectMax: *directMax})
+	public := server.NewPublic(server.PublicConfig{Gate: gate, Store: st, Throttle: limits, SessionKey: sessionKey, TrustedProxies: trusted, UI: ui.Handler("index.html"), MinFree: int64(*minFreeMB) << 20, Notify: notifier, DirectMax: *directMax, DeleteUploadsAfter: *delUploads})
 	commit, built := buildInfo()
-	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, MinFree: int64(*minFreeMB) << 20, Notify: notifier, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
+	admin := server.NewAdmin(server.AdminConfig{About: server.AboutInfo{Version: version, Commit: commit, Built: built}, TrashKeepDays: *trashDays, MinFree: int64(*minFreeMB) << 20, Notify: notifier, DeleteUploadsAfter: *delUploads, ForgetIPsAfter: *forgetIPs, RetentionDryRun: *retDry, Store: st, Parent: absParent, TokenHash: hash, AllowedHosts: hosts,
 		UI: ui.Handler("admin.html"), Throttle: limits, Gate: gate, OnRevoke: limits.Forget})
 
 	bg, cancelBG := context.WithCancel(context.Background())
@@ -180,6 +183,9 @@ func main() {
 			log.Printf("resume hashes: %v", err)
 		}
 	}()
+	if *delUploads > 0 || *forgetIPs > 0 {
+		go runRetention(bg, st, *delUploads, *forgetIPs, *retDry)
+	}
 	go func() { // free staging files and quota of abandoned uploads
 		t := time.NewTicker(10 * time.Minute)
 		defer t.Stop()
@@ -228,5 +234,52 @@ func main() {
 	defer cancel()
 	for _, s := range srvs {
 		s.Shutdown(sctx)
+	}
+}
+
+// runRetention keeps the data a server holds from piling up: it deletes old uploads and forgets old client addresses,
+// each only if switched on. On start it says how much it would delete, and waits a couple of minutes before the first
+// real sweep so that a mistake in the setting can be noticed and stopped; after that it runs every hour.
+func runRetention(ctx context.Context, st *store.Store, uploadsAfter, ipsAfter time.Duration, dry bool) {
+	if uploadsAfter > 0 {
+		r, err := server.SweepRetention(ctx, st, server.RetentionConfig{UploadsAfter: uploadsAfter, DryRun: true})
+		switch {
+		case err != nil:
+			log.Printf("retention: %v", err)
+		case dry:
+			log.Printf("retention (dry run): %d uploads older than %s would be deleted now (%d bytes); nothing is deleted while --retention-dry-run is set", r.WouldDelete, uploadsAfter, r.Bytes)
+		default:
+			log.Printf("retention: %d uploads older than %s will be deleted in 2 minutes (%d bytes); stop the server to cancel", r.WouldDelete, uploadsAfter, r.Bytes)
+		}
+	}
+	first := time.NewTimer(2 * time.Minute)
+	defer first.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-first.C:
+	}
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if uploadsAfter > 0 && !dry {
+			if r, err := server.SweepRetention(ctx, st, server.RetentionConfig{UploadsAfter: uploadsAfter}); err != nil {
+				log.Printf("retention: %v", err)
+			} else if r.Deleted+r.Modified+r.Missing+r.Errors > 0 {
+				log.Printf("retention: deleted %d uploads (%d bytes); %d changed since they arrived and were kept, %d already gone, %d could not be checked", r.Deleted, r.Bytes, r.Modified, r.Missing, r.Errors)
+			}
+		}
+		if ipsAfter > 0 {
+			if n, err := st.ForgetIPs(time.Now().Add(-ipsAfter)); err != nil {
+				log.Printf("retention: %v", err)
+			} else if n > 0 {
+				log.Printf("retention: forgot the client address of %d activity-log entries", n)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }

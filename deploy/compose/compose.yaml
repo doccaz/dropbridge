@@ -20,6 +20,10 @@ services:
     environment:
       # Tell a Slack, Discord or ntfy webhook about uploads and warnings (a secret: keep it in .env, not in this file):
       # DROPBRIDGE_NOTIFY_URL: ${NOTIFY_URL:-}
+      # Keep what customers upload and where they came from only as long as needed (both off by default; read the README first):
+      # DROPBRIDGE_DELETE_UPLOADS_AFTER: 720h
+      # DROPBRIDGE_FORGET_IPS_AFTER: 168h
+      # DROPBRIDGE_RETENTION_DRY_RUN: "1"   # first, to see in the log what would be deleted
       # To reach the admin through the tunnel (behind Cloudflare Access, see the README), name it here:
       # DROPBRIDGE_ADMIN_HOSTS: admin.example.org
       # The address customers use (your tunnel's hostname); the admin UI builds copied links from it.

@@ -85,6 +85,9 @@ name that is not on its list.
 | `--public-addr` | `DROPBRIDGE_PUBLIC_ADDR` | `:8080` |
 | `--admin-addr` | `DROPBRIDGE_ADMIN_ADDR` | `127.0.0.1:8081` |
 | `--min-free-mb` | `DROPBRIDGE_MIN_FREE_MB` | 1024 (refuse uploads that leave less free; 0 = off) |
+| `--delete-uploads-after` | `DROPBRIDGE_DELETE_UPLOADS_AFTER` | `0` (never; e.g. `720h` = 30 days) |
+| `--forget-ips-after` | `DROPBRIDGE_FORGET_IPS_AFTER` | `0` (keep; e.g. `168h` = 7 days) |
+| `--retention-dry-run` | `DROPBRIDGE_RETENTION_DRY_RUN=1` | off (with the first flag: only log what would be deleted) |
 | `--direct-link-max` | `DROPBRIDGE_DIRECT_LINK_MAX` | `24h` (the longest a direct link may live; `0` turns them off) |
 | `--notify-url` | `DROPBRIDGE_NOTIFY_URL` | none (a webhook; a secret, so use the variable) |
 | `--notify-format` | `DROPBRIDGE_NOTIFY_FORMAT` | `auto` (`slack`, `discord`, `ntfy` or `json`) |
@@ -240,6 +243,38 @@ limit of 1. Set it in the link form or later with Edit; "Create similar" copies 
   it later. On an **upload and download** link only downloads stop; uploads carry on. The admin shows "limit reached", and
   with notifications on you get one message when the last download is used.
 - **Raising the limit** reopens a used-up link and keeps the count. The count itself cannot be set or reset through the API.
+
+## Retention: temporary should mean temporary
+
+A server like this holds customers' files and the addresses they came from. Two opt-in settings keep that from piling up,
+both off by default:
+
+- **`--delete-uploads-after 720h`** deletes a file that a customer uploaded 30 days after it arrived.
+- **`--forget-ips-after 168h`** blanks the client address in the activity log after 7 days. The events stay (what happened, to
+  which file, how big); only who it came from is forgotten.
+
+**What it will and will not delete.** It only ever considers files that arrived through an upload, from the record made when
+the upload completed. A file you placed in the folder yourself has no record and is never touched. A file is deleted only if it
+is still exactly what arrived: a plain file (never a link), the size on record, and not written after the upload completed
+(the server stamps the time itself; it is never taken from the customer). If anything differs, the file is left in place and
+its record is dropped. It does not use the trash (the point is to remove the data), and it never removes folders: another link
+may point at one and you may have made it, so an emptied folder stays. Each deletion is its own entry in the activity log
+("deleted by retention", with no address). Customers are told: the page says "Files you upload here are deleted automatically
+N days after they arrive" on every link that takes uploads.
+
+**Turning it on safely.** The first sweep deletes *everything* already older than the limit, in one pass. So:
+1. Start with `--retention-dry-run` (or `DROPBRIDGE_RETENTION_DRY_RUN=1`) and read the log: on start it says how many uploads
+   and how many bytes would be deleted. Nothing is deleted while it is set.
+2. Remove the flag. On start the log says how many will be deleted, and the first sweep waits two minutes (stop the server to
+   cancel); after that it runs every hour.
+
+**Limits you should know about.**
+- Removing a *share* from the list deletes its links and with them the records, so its files are never retained (they are
+  kept, which is the safe direction). The same goes for a file you move in the admin file manager, and one you restore from the
+  trash: no record, no deletion.
+- Read-only shares, and shares that cannot be opened (an unmounted network share), are skipped and their records kept.
+- Addresses live only in the activity log. The container's own logs (`docker logs`) and your proxy's or tunnel's logs are
+  yours to manage; dropbridge does not write addresses to its own log lines.
 
 ## Changing a share after it exists
 

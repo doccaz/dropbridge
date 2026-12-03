@@ -560,4 +560,16 @@ export default {
   'edit.changed.download limit': 'limite de downloads',
   'edit.err.downloads': 'O limite de downloads deve ser um número inteiro de arquivos (0 para nenhum).',
   'inv.downloads': { one: 'Este link vale para {n} download.', other: 'Este link vale para {n} downloads.' },
+
+  // ---- retenção ------------------------------------------------------------------------------------------------
+  'pub.retention': { one: 'Os arquivos que você envia aqui são apagados automaticamente {n} dia depois de chegarem.', other: 'Os arquivos que você envia aqui são apagados automaticamente {n} dias depois de chegarem.' },
+  'adm.retention': 'Retenção',
+  'adm.retOff': 'Desativada: os envios ficam até você apagá-los, e o registro de atividade guarda os endereços dos clientes (--delete-uploads-after, --forget-ips-after).',
+  'adm.retUploadsDays': { one: 'Os envios são apagados {n} dia depois de chegarem.', other: 'Os envios são apagados {n} dias depois de chegarem.' },
+  'adm.retUploadsHours': { one: 'Os envios são apagados {n} hora depois de chegarem.', other: 'Os envios são apagados {n} horas depois de chegarem.' },
+  'adm.retIpsDays': { one: 'Os endereços dos clientes são apagados do registro de atividade após {n} dia.', other: 'Os endereços dos clientes são apagados do registro de atividade após {n} dias.' },
+  'adm.retIpsHours': { one: 'Os endereços dos clientes são apagados do registro de atividade após {n} hora.', other: 'Os endereços dos clientes são apagados do registro de atividade após {n} horas.' },
+  'adm.retDry': 'Simulação: nada é apagado; o log do servidor diz o que seria.',
+  'adm.retNote': 'Só são apagados arquivos que chegaram por um envio e continuam inalterados. As pastas permanecem.',
+  'ev.retention_delete': 'apagado pela retenção',
 }

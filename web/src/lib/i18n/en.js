@@ -560,4 +560,16 @@ export default {
   'edit.changed.download limit': 'download limit',
   'edit.err.downloads': 'The download limit must be a whole number of files (0 for none).',
   'inv.downloads': { one: 'This link works for {n} download.', other: 'This link works for {n} downloads.' },
+
+  // ---- retention -----------------------------------------------------------------------------------------------
+  'pub.retention': { one: 'Files you upload here are deleted automatically {n} day after they arrive.', other: 'Files you upload here are deleted automatically {n} days after they arrive.' },
+  'adm.retention': 'Retention',
+  'adm.retOff': 'Off: uploads are kept until you delete them, and the activity log keeps client addresses (--delete-uploads-after, --forget-ips-after).',
+  'adm.retUploadsDays': { one: 'Uploads are deleted {n} day after they arrive.', other: 'Uploads are deleted {n} days after they arrive.' },
+  'adm.retUploadsHours': { one: 'Uploads are deleted {n} hour after they arrive.', other: 'Uploads are deleted {n} hours after they arrive.' },
+  'adm.retIpsDays': { one: 'Client addresses are blanked in the activity log after {n} day.', other: 'Client addresses are blanked in the activity log after {n} days.' },
+  'adm.retIpsHours': { one: 'Client addresses are blanked in the activity log after {n} hour.', other: 'Client addresses are blanked in the activity log after {n} hours.' },
+  'adm.retDry': 'Dry run: nothing is deleted; the server log says what would be.',
+  'adm.retNote': 'Only files that arrived through an upload and are unchanged are ever deleted. Folders are left in place.',
+  'ev.retention_delete': 'deleted by retention',
 }

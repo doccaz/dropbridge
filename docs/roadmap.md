@@ -24,7 +24,7 @@ Grouped by what they would change in practice. Size: S under a day, M a few days
 | **Disk-space guard**: refuse an upload that would leave less than a set margin free, and show free space on the admin page | A full disk is the commonest way a temporary server fails, and it fails for every customer at once | S |
 | **Notifications**: a webhook (and so ntfy, Slack, Teams, Telegram) when something is uploaded, a link is first opened or a quota fills | The sender should not have to watch the activity log | S–M |
 | **Prometheus metrics** on the admin listener: bytes, active transfers, errors, links by state | Useful on Kubernetes and for alerting on the guard above | S |
-| **Retention**: delete uploads after N days; drop client IP addresses from the log after N days | Temporary should mean temporary, and it helps with LGPD and GDPR | M |
+| **Retention** (done): delete uploads after N days; drop client IP addresses from the log after N days | Temporary should mean temporary, and it helps with LGPD and GDPR | M |
 | **Virus scanning hook**: hand uploads to a `clamd` socket before they are visible to download-capable links | Customers upload files that other customers or staff then open | M |
 
 **Making links more useful**
