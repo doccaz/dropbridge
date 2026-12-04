@@ -3,7 +3,7 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-04
 
 ### Added
 - **Checksums and receipts**: a customer who has uploaded files can download a receipt (their file names, SHA-256, sizes), and
