@@ -1,5 +1,5 @@
 <script>
-  import { api, ApiError, getToken, setToken } from '../lib/api.js'
+  import { api, apiText, ApiError, getToken, setToken } from '../lib/api.js'
   import { fmtBytes, modeLabel, fmtDateTime } from '../lib/format.js'
   import { setupSteps } from '../lib/checklist.js'
   import About from './About.svelte'
@@ -301,6 +301,20 @@
       invite = { id: l.id, text }
     }
   }
+  // the list of what arrived through a link, in the format `sha256sum -c` reads
+  async function downloadChecksums(l) {
+    try {
+      const text = await apiText(`/api/links/${l.id}/checksums`)
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+      const a = Object.assign(document.createElement('a'), { href: url, download: `dropbridge-checksums-link-${l.id}.txt` })
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      error = t('adm.checksumsFailed')
+    }
+  }
   async function savePublicUrl() {
     const r = await guard(() => api('PUT', '/api/public-url', { url: publicInput }))
     if (r) {
@@ -423,6 +437,7 @@
           {#if l.state === 'active' || l.state === 'expired'}
             {#if l.state === 'active'}<button onclick={() => copy(l)} aria-label={t('adm.copyAria', { label: labelOf(l) })}>{copiedId === l.id ? t('common.copied') : t('adm.copyLink')}</button>
             <button onclick={() => copyInvitation(l)} aria-label={t('inv.copyAria', { label: labelOf(l) })}>{t('inv.copy')}</button>{/if}
+            {#if l.mode !== 'download'}<button onclick={() => downloadChecksums(l)} aria-label={t('adm.checksumsAria', { label: labelOf(l) })}>{t('adm.checksums')}</button>{/if}
             <button onclick={() => openEdit(l)} aria-label={t('adm.editAria', { label: labelOf(l) })}>{t('adm.edit')}</button>
             {#if confirming === 'link:' + l.id}
               <button class="danger" onclick={() => revoke(l)}>{t('adm.revokeYes')}</button>

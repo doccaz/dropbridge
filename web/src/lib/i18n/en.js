@@ -572,4 +572,15 @@ export default {
   'adm.retDry': 'Dry run: nothing is deleted; the server log says what would be.',
   'adm.retNote': 'Only files that arrived through an upload and are unchanged are ever deleted. Folders are left in place.',
   'ev.retention_delete': 'deleted by retention',
+
+  // ---- receipts and checksum lists ---------------------------------------------------------------------------------
+  'pub.receipt': 'Download receipt',
+  'pub.receiptTitle': 'A list of what you sent, with checksums that you and the sender can check files against',
+  'rcpt.title': 'dropbridge receipt: files sent through "{label}"',
+  'rcpt.check': 'To check your copies, run this in the folder they are in: sha256sum -c <this file>',
+  'rcpt.summary': { one: '{n} file, {size}, {when}', other: '{n} files, {size}, {when}' },
+  'rcpt.savedAs': '{name} was saved as: {saved}',
+  'adm.checksums': 'Checksums',
+  'adm.checksumsAria': 'Download the checksum list for {label}',
+  'adm.checksumsFailed': 'Could not get the checksum list.',
 }

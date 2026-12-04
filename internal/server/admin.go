@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/doccaz/dropbridge/internal/notify"
 	"github.com/doccaz/dropbridge/internal/safefs"
@@ -106,6 +109,7 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/closing", a.auth(a.getClosing))
 	mux.Handle("POST /api/closing", a.auth(a.postClosing))
 	mux.Handle("GET /api/links", a.auth(a.listLinks))
+	mux.Handle("GET /api/links/{id}/checksums", a.auth(a.linkChecksums))
 	mux.Handle("POST /api/links", a.auth(a.createLink))
 	mux.Handle("PATCH /api/links/{id}", a.auth(a.updateLink))
 	mux.Handle("DELETE /api/links/{id}", a.auth(a.revokeLink))
@@ -356,4 +360,50 @@ func ceilHours(d time.Duration) int {
 		return 0
 	}
 	return int((d + time.Hour - 1) / time.Hour)
+}
+
+// linkChecksums is the list of what arrived through a link, in the format `sha256sum -c` reads, so the files can be
+// checked against it. Comment lines (starting with #) say what it is; a label or file name never becomes a line of its
+// own, because the label is cleaned of line breaks and uploaded names cannot contain them.
+func (a *admin) linkChecksums(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	l, _, err := a.Store.LinkByID(id)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	rows, err := a.Store.ChecksumsForLink(id)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	var lines []string
+	var total int64
+	pending := 0
+	for _, c := range rows {
+		if c.SHA256 == "" {
+			pending++
+			continue
+		}
+		lines = append(lines, c.SHA256+"  "+c.RelPath)
+		total += c.Size
+	}
+	label := strings.Join(strings.FieldsFunc(l.Label, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }), " ")
+	var b strings.Builder
+	b.WriteString("# dropbridge: files that arrived through the link \"" + label + "\"\n")
+	b.WriteString("# check them from the folder they are in with: sha256sum -c <this file>\n")
+	b.WriteString(fmt.Sprintf("# %d files, %d bytes, listed %s\n", len(lines), total, time.Now().UTC().Format(time.RFC3339)))
+	if pending > 0 {
+		b.WriteString(fmt.Sprintf("# %d file(s) still being checksummed are not listed yet\n", pending))
+	}
+	for _, ln := range lines {
+		b.WriteString(ln + "\n")
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	io.WriteString(w, b.String())
 }

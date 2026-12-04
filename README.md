@@ -276,6 +276,22 @@ N days after they arrive" on every link that takes uploads.
 - Addresses live only in the activity log. The container's own logs (`docker logs`) and your proxy's or tunnel's logs are
   yours to manage; dropbridge does not write addresses to its own log lines.
 
+## Checksums and receipts
+
+Proof that a file arrived intact, for both sides, in the format `sha256sum -c` reads (so no special tool is needed):
+
+- **The customer** gets a **Download receipt** button in the transfer tray once uploads have finished and the server has
+  computed their checksums: a list of what they sent, by their own file names, to check their copies against (and to send to
+  you).
+- **You** get a **Checksums** button on every link that takes uploads: the list of what arrived through it, by the names the
+  files have on the server. Put it in the folder and run `sha256sum -c` to check that nothing changed since (a file that was
+  renamed, moved or edited shows up as missing or FAILED, which is the point). Files still being checksummed are left out and
+  the list says how many.
+
+Comment lines start with `#` and say what the list is; no label or file name can start a line of its own. The lists cover
+uploads. Files you placed in the share yourself have no stored checksum (computing one means reading the whole file), so
+they are not listed.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

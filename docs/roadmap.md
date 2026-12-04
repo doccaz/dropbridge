@@ -36,7 +36,7 @@ Grouped by what they would change in practice. Size: S under a day, M a few days
 | **Create similar** (duplicate a link, done) and one-click expiry choices | Most links are variations of the last one | S |
 | **Direct download links** per file: signed, time-limited, cookie-free, so a headless server can `curl -C -` or `aria2c` them (done) | The real-world need behind "download 20 GB onto a server over SSH" | M |
 | **Multi-select download as a ZIP** on the customer page | Today only a whole folder can be zipped | S |
-| **Upload receipts and a checksum manifest** for both directions (`SHA256SUMS`) | Proof of what arrived intact, for both sides | S–M |
+| **Upload receipts and a checksum manifest** (`SHA256SUMS`; done for uploads, downloads of files you placed would need a hash cache) | Proof of what arrived intact, for both sides | S–M |
 
 **For the sender**
 | Idea | Why | Size |

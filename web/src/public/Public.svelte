@@ -19,6 +19,7 @@
   import { transferVerb, progressOf, announcements } from '../lib/transfers.js'
   import { fileKind, viewEntries } from '../lib/filelist.js'
   import { partitionFiles, rulesLine, acceptAttr } from '../lib/linkrules.js'
+  import { receiptItems, receiptText } from '../lib/receipt.js'
 
   let phase = $state('loading') // loading | password | ready | closed
   const home = typeof location !== 'undefined' ? homeUrl(location.hostname, location.protocol) : ''
@@ -151,6 +152,17 @@
   $effect(() => {
     for (const t of transfers) if (t.kind === 'up' && t.state === 'done' && t.final && !hashing.has(t.id)) watchHash(t)
   })
+  // a list of what was sent, with checksums, to keep or to send to the other side
+  const receiptReady = $derived(receiptItems(transfers).length)
+  function downloadReceipt() {
+    const text = receiptText({ label: me?.label || 'dropbridge', when: new Date().toISOString(), items: receiptItems(transfers) })
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'dropbridge-receipt.txt' })
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
   const copyText = (text) => navigator.clipboard?.writeText(text).catch(() => {})
 
   function sessionEnded() {
@@ -509,6 +521,7 @@
       <span class="grow" title={`${traySummary} — ${fmtBytes(totalDone)} / ${fmtBytes(totalSize)}`}>{traySummary} — {fmtBytes(totalDone)} / {fmtBytes(totalSize)}</span>
       {#if active.length}<span class="muted">{fmtRate(totalSpeed)}</span>{/if}
       <button class="quiet icon" onclick={() => (trayOpen = !trayOpen)} aria-expanded={trayOpen} aria-controls="tray-list">{trayOpen ? t('pub.hide') : t('pub.show')}</button>
+      {#if receiptReady}<button class="icon" onclick={downloadReceipt} title={t('pub.receiptTitle')}>{t('pub.receipt')}</button>{/if}
       <button class="icon" onclick={clearFinished}>{t('pub.clearFinished')}</button>
     </h3>
     <div class="bar {active.length ? '' : 'done'}" role="progressbar" aria-label={t('pub.allTransfers')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={fmtPct(totalDone, totalSize) | 0}><i style="width:{fmtPct(totalDone, totalSize)}%"></i></div>

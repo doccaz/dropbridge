@@ -572,4 +572,15 @@ export default {
   'adm.retDry': 'Simulação: nada é apagado; o log do servidor diz o que seria.',
   'adm.retNote': 'Só são apagados arquivos que chegaram por um envio e continuam inalterados. As pastas permanecem.',
   'ev.retention_delete': 'apagado pela retenção',
+
+  // ---- recibos e listas de checksum ---------------------------------------------------------------------------------
+  'pub.receipt': 'Baixar recibo',
+  'pub.receiptTitle': 'Uma lista do que você enviou, com checksums para você e o remetente conferirem os arquivos',
+  'rcpt.title': 'recibo do dropbridge: arquivos enviados por "{label}"',
+  'rcpt.check': 'Para conferir suas cópias, execute na pasta onde elas estão: sha256sum -c <este arquivo>',
+  'rcpt.summary': { one: '{n} arquivo, {size}, {when}', other: '{n} arquivos, {size}, {when}' },
+  'rcpt.savedAs': '{name} foi salvo como: {saved}',
+  'adm.checksums': 'Checksums',
+  'adm.checksumsAria': 'Baixar a lista de checksums de {label}',
+  'adm.checksumsFailed': 'Não foi possível obter a lista de checksums.',
 }

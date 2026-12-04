@@ -106,7 +106,7 @@ button.dir { cursor: pointer; font-weight: 600; text-align: left; justify-conten
 .t .top { display: flex; gap: var(--s-2); align-items: center }
 .t .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .t .verb { color: var(--muted); font-size: var(--text-xs); margin-right: var(--s-1) }
-.t .meta { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: var(--s-1) }
+.t .meta { display: flex; gap: var(--s-2); justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: var(--s-1) }
 /* paused transfers: amber, striped bar and a clear label, so "waiting for you" is not mistaken for "stuck" */
 .t.is-paused { background: var(--warn-bg); border-radius: var(--r-sm); padding-left: var(--s-2); padding-right: var(--s-2) }
 .paused-note { color: var(--warn-fg); font-weight: 600 }

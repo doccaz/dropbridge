@@ -55,3 +55,32 @@ func (s *Store) PendingHashes() ([]FileHash, error) {
 	}
 	return out, rows.Err()
 }
+
+// Checksum is one recorded upload with its SHA-256 (empty while it is still being computed).
+type Checksum struct {
+	RelPath string
+	Size    int64
+	SHA256  string
+	Created time.Time
+}
+
+// ChecksumsForLink lists what arrived through a link, oldest first: the data for a checksum list the administrator
+// can check the files against.
+func (s *Store) ChecksumsForLink(linkID int64) ([]Checksum, error) {
+	rows, err := s.db.Query(`SELECT rel_path, size, sha256, created_at FROM file_hashes WHERE link_id = ? ORDER BY created_at, id`, linkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Checksum
+	for rows.Next() {
+		var c Checksum
+		var at int64
+		if err := rows.Scan(&c.RelPath, &c.Size, &c.SHA256, &at); err != nil {
+			return nil, err
+		}
+		c.Created = fromUnix(at)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

@@ -3,6 +3,16 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **Checksums and receipts**: a customer who has uploaded files can download a receipt (their file names, SHA-256, sizes), and
+  the admin can download, per link, the list of what arrived. Both are in the format `sha256sum -c` reads and are checked
+  against the real tool in the tests; labels and names cannot inject a line. No schema change.
+
+### Fixed
+- The saved-as text and the checksum in a finished upload's row no longer run into each other on a narrow screen.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added
