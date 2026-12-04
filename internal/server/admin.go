@@ -57,6 +57,7 @@ type AdminConfig struct {
 	DeleteUploadsAfter time.Duration                         // retention as configured, for the status line (the sweeps run in main)
 	ForgetIPsAfter     time.Duration
 	RetentionDryRun    bool
+	MaxExportRows      int   // the most rows one CSV export holds (0: 100000)
 	MinFree            int64 // the upload guard's margin in bytes (0: off); the disk page warns at it
 }
 
@@ -100,6 +101,9 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/settings", a.auth(a.getSettings))
 	mux.Handle("PUT /api/settings", a.auth(a.putSettings))
 	mux.Handle("GET /api/audit", a.auth(a.listAudit))
+	mux.Handle("GET /api/audit.csv", a.auth(a.auditCSV))
+	mux.Handle("GET /api/config/export", a.auth(a.configExport))
+	mux.Handle("POST /api/config/import", a.auth(a.configImport))
 	a.registerFileRoutes(mux)
 	mux.Handle("GET /api/network-shares", a.auth(a.networkShares))
 	mux.Handle("GET /api/about", a.auth(a.about))

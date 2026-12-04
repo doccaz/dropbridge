@@ -41,9 +41,9 @@ Grouped by what they would change in practice. Size: S under a day, M a few days
 **For the sender**
 | Idea | Why | Size |
 |---|---|---|
-| **Activity log filters and CSV export** (by link, event, date) | The log is there; finding things in it is the weak part | S |
-| **Export and import the configuration** (shares, links, settings) | Moving to another host, or rebuilding after a mishap | M |
-| **A connection test for the customer** (throughput, whether the chunk size gets through their proxy) | Turns "it is slow" into numbers you can act on | M |
+| **Activity log filters and CSV export** (done) (by link, event, date) | The log is there; finding things in it is the weak part | S |
+| **Export and import the configuration** (done) (shares, links, settings) | Moving to another host, or rebuilding after a mishap | M |
+| **A connection test for the customer** (done) (throughput, whether the chunk size gets through their proxy) | Turns "it is slow" into numbers you can act on | M |
 | **Portuguese (pt-BR) interface**, with the strings kept in one place per page | Many customers will prefer it | M |
 
 ## Network shares (SMB, NFS) from the admin page

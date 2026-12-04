@@ -71,10 +71,11 @@ type PublicConfig struct {
 
 type public struct {
 	PublicConfig
-	idle   http.Handler
-	onceMu sync.Mutex
-	once   map[string]bool // alarms already raised and not yet cleared: one notification per crossing
-	diskMu sync.Mutex      // makes "is there room" and "reserve it" one step across parallel upload starts
+	idle     http.Handler
+	onceMu   sync.Mutex
+	once     map[string]bool      // alarms already raised and not yet cleared: one notification per crossing
+	reportAt map[string]time.Time // when each session last reported a connection test (guarded by onceMu)
+	diskMu   sync.Mutex           // makes "is there room" and "reserve it" one step across parallel upload starts
 }
 
 func NewPublic(c PublicConfig) http.Handler {
@@ -105,6 +106,9 @@ func NewPublic(c PublicConfig) http.Handler {
 	mux.Handle("GET /api/files", p.sess(p.list))
 	mux.Handle("GET /api/download", p.sess(p.download))
 	mux.Handle("POST /api/direct", p.sess(p.directCreate))
+	mux.Handle("GET /api/speedtest", p.sess(p.speedGet))
+	mux.Handle("POST /api/speedtest", p.sess(p.speedPost))
+	mux.Handle("POST /api/speedtest/report", p.sess(p.speedReport))
 	// direct links carry their own signature and no cookie; anything else under /d/ is a plain 404, never the app
 	mux.HandleFunc("GET /d/{token}/{name...}", p.direct)
 	mux.HandleFunc("GET /d/{token}", p.direct)

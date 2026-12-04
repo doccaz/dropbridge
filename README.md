@@ -292,6 +292,32 @@ Comment lines start with `#` and say what the list is; no label or file name can
 uploads. Files you placed in the share yourself have no stored checksum (computing one means reading the whole file), so
 they are not listed.
 
+## Finding things in the activity log, and moving the setup
+
+- **Filters and CSV.** The activity log can be filtered by link, by kind of event, by date (whole days, both ends included) and
+  by a piece of a file name (plain text, not a pattern). **Export CSV** saves what the filters show as a spreadsheet:
+  `time, event, link_id, link, ip, detail, bytes, actor`, newest first, up to 100,000 rows (the export says when it was cut).
+  File names and labels are chosen by other people, so a cell that starts with `=`, `+`, `-` or `@` gets a quote in front and
+  cannot run as a formula when the file is opened in Excel or LibreOffice.
+- **Export and import the configuration.** **Export** saves the shares, the links that still work (not revoked or expired ones)
+  and the public address and server-wide speed limit, as `dropbridge-config.json`. **Import** on another server reads such a
+  file and first shows what it would do; only then do you press *Import now*. It is strict and all-or-nothing: one problem
+  (a share folder that does not exist on this server, an invalid address, a link on a read-only share, ...) refuses the whole
+  file and nothing is changed. Nothing that already exists is overwritten (a second import is a no-op), expired links stay
+  expired, counters start from nothing, and settings you already have are kept. Shares are saved with their path relative to
+  the parent folder, so the same folders have to be there.
+  **With the links, the file holds each link's address (its token) and its password hash** (never the password itself), so
+  anyone with the file can open those links: keep it private, or export without the links when you only need the shares.
+
+## The customer's connection test
+
+Customers get **Test my connection** at the bottom of the page. It measures the delay, the download speed and the upload speed
+between them and the server, with the link's own speed limit, using random data (so a proxy that compresses cannot flatter the
+result). It uses no download, no quota and no disk. It says what it means for this link: how long a gibibyte takes, and a
+warning when a round of upload parts would take close to the two minutes a proxy waits (the fix it suggests is a lower speed
+limit on the link, which makes the parts smaller). The three numbers are also written to your activity log as "connection
+test" (at most one every 30 seconds per sign-in, numbers only), so "it is slow" turns into something you can read.
+
 ## Changing a share after it exists
 
 **Edit** on a link changes its name, mode (upload and download, upload only, download only), password, expiry, upload quota

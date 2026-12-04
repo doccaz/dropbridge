@@ -10,6 +10,13 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
   the admin can download, per link, the list of what arrived. Both are in the format `sha256sum -c` reads and are checked
   against the real tool in the tests; labels and names cannot inject a line. No schema change.
 
+- **Activity log filters and CSV export**: filter by link, event, day range and file-name text; export what the filters show,
+  with spreadsheet formulas neutralised and a row cap.
+- **Configuration export and import**: shares, working links (with their addresses and password hashes, or without the links)
+  and two settings; import previews first, is all-or-nothing, never overwrites, and the file is `no-store` and audited.
+- **Connection test for the customer**: delay, download and upload speed with the link's own limit, random data, no quota or
+  download used, a verdict for this link's part size, and the numbers in the sender's activity log.
+
 ### Fixed
 - The saved-as text and the checksum in a finished upload's row no longer run into each other on a narrow screen.
 

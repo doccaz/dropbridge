@@ -35,16 +35,53 @@ func (s *Store) AddAudit(e AuditEvent) error {
 	return err
 }
 
+// AuditFilter narrows the activity log. Zero values mean "no filter". From and To are instants; To is included.
+type AuditFilter struct {
+	LinkID   int64
+	Event    string
+	From, To time.Time
+	Text     string // plain text, matched anywhere in the detail, ignoring case (never a pattern)
+}
+
 // ListAudit returns events newest first. before=0 starts at the newest; otherwise only ids below it.
 func (s *Store) ListAudit(before int64, limit int) ([]AuditEvent, error) {
+	return s.QueryAudit(AuditFilter{}, before, limit)
+}
+
+// escapeLike makes text safe for LIKE ... ESCAPE '\': the characters that are patterns match only themselves.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// QueryAudit returns the events that match the filter, newest first, a page at a time (before is the id to continue
+// from, 0 for the newest).
+func (s *Store) QueryAudit(f AuditFilter, before int64, limit int) ([]AuditEvent, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	q := `SELECT id, ts, link_id, ip, event, detail, bytes, actor FROM audit `
-	args := []any{}
+	var where []string
+	var args []any
 	if before > 0 {
-		q += `WHERE id < ? `
-		args = append(args, before)
+		where, args = append(where, "id < ?"), append(args, before)
+	}
+	if f.LinkID != 0 {
+		where, args = append(where, "link_id = ?"), append(args, f.LinkID)
+	}
+	if f.Event != "" {
+		where, args = append(where, "event = ?"), append(args, f.Event)
+	}
+	if !f.From.IsZero() {
+		where, args = append(where, "ts >= ?"), append(args, f.From.Unix())
+	}
+	if !f.To.IsZero() {
+		where, args = append(where, "ts <= ?"), append(args, f.To.Unix())
+	}
+	if f.Text != "" {
+		where, args = append(where, `detail LIKE ? ESCAPE '\'`), append(args, "%"+escapeLike(f.Text)+"%")
+	}
+	q := `SELECT id, ts, link_id, ip, event, detail, bytes, actor FROM audit `
+	if len(where) > 0 {
+		q += "WHERE " + strings.Join(where, " AND ") + " "
 	}
 	rows, err := s.db.Query(q+`ORDER BY id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {

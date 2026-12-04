@@ -37,13 +37,13 @@ footer.powered a { display: inline-flex; align-items: center; min-height: var(--
 
 /* ---- controls ------------------------------------------------------------------------------------ */
 /* one button, four looks: default (outlined), .primary (filled), .danger (outlined red), .quiet / .icon (small) */
-button, a.btn, a.zip {
+button, a.btn, a.zip, label.btn {
   font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1);
   min-height: var(--control); padding: 0 .85rem; border-radius: var(--r); border: 1px solid var(--accent);
   background: var(--surface); color: var(--accent); cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: background-color var(--t-fast), border-color var(--t-fast);
 }
-button:hover:not(:disabled), a.btn:hover, a.zip:hover { background: var(--accent-soft) }
+button:hover:not(:disabled), a.btn:hover, a.zip:hover, label.btn:hover { background: var(--accent-soft) }
 button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary) }
 button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.1) }
 button.danger { border-color: var(--danger); color: var(--danger) }
@@ -232,3 +232,11 @@ dialog.direct header .grow { overflow: hidden; text-overflow: ellipsis; white-sp
 dialog.direct .body { padding: var(--s-4); display: grid; gap: var(--s-3) }
 dialog.direct .body p { margin: 0 }
 dialog.direct input[type=text] { font-family: ui-monospace, monospace; font-size: .85rem }
+
+/* the activity log's filters: labels above their fields, wrapping on a phone */
+form.filters { display: grid; gap: var(--s-2); margin-bottom: var(--s-3) }
+form.filters label { display: grid; gap: var(--s-1); font-size: var(--text-sm, .9rem) }
+form.filters input[type=date] { font: inherit; min-height: var(--control); padding: 0 .5rem; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); color: var(--fg) }
+
+label.btn { cursor: pointer; display: inline-flex; align-items: center }
+label.btn:focus-within { outline: 2px solid var(--primary); outline-offset: 2px }

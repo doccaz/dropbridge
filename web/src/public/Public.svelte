@@ -9,6 +9,7 @@
   import { previewKind } from '../lib/preview.js'
   import Preview from './Preview.svelte'
   import DirectLink from './DirectLink.svelte'
+  import SpeedTest from './SpeedTest.svelte'
   import { fmtBytes, fmtRate, fmtEta, fmtPct, modeLabel, modeOf, transferMeta, fmtExpiry, pageTitle, fmtDate } from '../lib/format.js'
   import Theme from '../lib/Theme.svelte'
   import Lang from '../lib/Lang.svelte'
@@ -31,6 +32,7 @@
   let cwd = $state('') // current folder (relative)
   let entries = $state([])
   let linkNote = $state('') // result of "Copy link", shown briefly
+  let speedOpen = $state(false)
   let directFile = $state(null) // {name, path} while the direct-link dialog is open
   let previewIndex = $state(null) // index into `previewable` while a preview is open
   let listError = $state('')
@@ -501,10 +503,15 @@
       </div>
     {/if}
   {/if}
+  {#if phase === 'ready' && me}<p class="powered"><button class="quiet" onclick={() => (speedOpen = true)}>{t('st.button')}</button></p>{/if}
   <footer class="powered">{t('pub.powered')} <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">dropbridge</a></footer>
 </main>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
+
+{#if speedOpen && me}
+  <SpeedTest {me} onclose={() => (speedOpen = false)} />
+{/if}
 
 {#if directFile}
   <DirectLink file={directFile} max={me.directMaxMinutes} onclose={() => (directFile = null)} />

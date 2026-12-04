@@ -12,6 +12,8 @@
   import { t } from '../lib/i18n.svelte.js'
   import { editState, editBody, similarState, similarError } from '../lib/linkedit.js'
   import { normalizeTypes } from '../lib/linkrules.js'
+  import { auditQuery, hasFilter, EMPTY_FILTER, EVENTS } from '../lib/auditquery.js'
+  import { summarize, problemsOf } from '../lib/configreport.js'
   import { invitationText } from '../lib/invitation.js'
 
   let authed = $state(!!getToken())
@@ -34,6 +36,7 @@
   let audit = $state([])
   let auditMore = $state(false)
   let showAudit = $state(false)
+  let auditFilter = $state({ ...EMPTY_FILTER })
   let tick = $state(Date.now())
   setInterval(() => (tick = Date.now()), 1000)
   let loaded = $state(false) // the first refresh has finished
@@ -138,8 +141,68 @@
   }
   async function loadAudit(more) {
     const before = more && audit.length ? audit.at(-1).id : 0
-    const page = await guard(() => api('GET', '/api/audit?limit=50' + (before ? '&before=' + before : '')))
+    const page = await guard(() => api('GET', '/api/audit' + auditQuery(auditFilter, { limit: 50, before })))
     if (page) { audit = more ? [...audit, ...page] : page; auditMore = page.length === 50 }
+  }
+  async function clearAuditFilter() {
+    auditFilter = { ...EMPTY_FILTER }
+    await loadAudit(false)
+  }
+  // the filtered log as a spreadsheet; fetched with the token, so it is saved from the page and not by a plain link
+  async function exportAudit() {
+    try {
+      const res = await fetch('/api/audit.csv' + auditQuery(auditFilter), { headers: { Authorization: 'Bearer ' + getToken() } })
+      if (!res.ok) throw new Error(String(res.status))
+      const url = URL.createObjectURL(await res.blob())
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'dropbridge-activity.csv' })
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      if (res.headers.get('X-Dropbridge-Truncated') === '1') say(t('adm.exportCut', { n: '100000' }))
+    } catch {
+      error = t('adm.exportFailed')
+    }
+  }
+  // ---- configuration: export, and import with a preview before anything is changed -------------------------
+  let cfgLinks = $state(true)
+  let cfgPending = $state(null) // {config, report} after the dry run; null otherwise
+  let cfgProblems = $state([])
+  const cfgSummary = $derived(cfgPending ? summarize(cfgPending.report) : null)
+  async function exportConfig() {
+    try {
+      const res = await fetch('/api/config/export?links=' + (cfgLinks ? '1' : '0'), { headers: { Authorization: 'Bearer ' + getToken() } })
+      if (!res.ok) throw new Error(String(res.status))
+      const url = URL.createObjectURL(await res.blob())
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'dropbridge-config.json' })
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      error = t('adm.configFailed')
+    }
+  }
+  async function pickConfig(ev) {
+    const file = ev.currentTarget.files?.[0]
+    ev.currentTarget.value = ''
+    cfgPending = null
+    cfgProblems = []
+    if (!file) return
+    try {
+      const config = JSON.parse(await file.text())
+      cfgPending = { config, report: await api('POST', '/api/config/import?dry=1', config) }
+    } catch (e) {
+      cfgProblems = problemsOf(e instanceof ApiError ? e.message : 'this is not a dropbridge configuration file')
+    }
+  }
+  async function applyConfig() {
+    const done = await guard(() => api('POST', '/api/config/import', cfgPending.config))
+    if (done) {
+      say(t('adm.configDone', { roots: done.created.roots, links: done.created.links }))
+      cfgPending = null
+      await refresh()
+    }
   }
   async function toggleAudit() {
     showAudit = !showAudit
@@ -655,6 +718,30 @@
     <div class="card">
       <p><button onclick={toggleAudit}>{showAudit ? t('adm.hideLog') : t('adm.showLog')}</button></p>
       {#if showAudit}
+        <form class="filters" aria-label={t('adm.filterForm')} onsubmit={(e) => { e.preventDefault(); loadAudit(false) }}>
+          <div class="row wrap">
+            <label>{t('adm.filterLink')}
+              <select bind:value={auditFilter.link}>
+                <option value="">{t('adm.filterAllLinks')}</option>
+                {#each links as l (l.id)}<option value={String(l.id)}>{l.label || t('adm.noLabel')} (#{l.id})</option>{/each}
+              </select>
+            </label>
+            <label>{t('adm.filterEvent')}
+              <select bind:value={auditFilter.event}>
+                <option value="">{t('adm.filterAllEvents')}</option>
+                {#each EVENTS as ev (ev)}<option value={ev}>{eventLabel(ev)}</option>{/each}
+              </select>
+            </label>
+            <label>{t('adm.filterFrom')} <input type="date" bind:value={auditFilter.from} /></label>
+            <label>{t('adm.filterTo')} <input type="date" bind:value={auditFilter.to} /></label>
+          </div>
+          <div class="row wrap">
+            <label class="grow">{t('adm.filterText')} <input type="text" bind:value={auditFilter.q} maxlength="100" placeholder={t('adm.filterTextPlaceholder')} autocomplete="off" /></label>
+            <button class="primary">{t('adm.filterApply')}</button>
+            {#if hasFilter(auditFilter)}<button type="button" onclick={clearAuditFilter}>{t('adm.filterClear')}</button>{/if}
+            <button type="button" onclick={exportAudit}>{t('adm.exportCsv')}</button>
+          </div>
+        </form>
         {#each audit as a (a.id)}
           <div class="row wrap list">
             <span class="muted when">{fmtDateTime(a.time, { seconds: true })}</span>
@@ -665,7 +752,7 @@
             <span class="muted">{a.ip}</span>
           </div>
         {:else}
-          <p class="muted">{t('adm.noActivity')}</p>
+          <p class="muted">{hasFilter(auditFilter) ? t('adm.noMatch') : t('adm.noActivity')}</p>
         {/each}
         {#if auditMore}<p><button onclick={() => loadAudit(true)}>{t('adm.loadOlder')}</button></p>{/if}
       {/if}
@@ -690,6 +777,36 @@
         {#if retention.uploadsAfterHours}<p class="muted">{t('adm.retNote')}</p>{/if}
       {:else}
         <p class="muted">{t('adm.retOff')}</p>
+      {/if}
+    </div>
+
+    <h2>{t('adm.config')}</h2>
+    <div class="card">
+      <p class="muted">{t('adm.configHelp')}</p>
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" bind:checked={cfgLinks} /> {t('adm.configIncludeLinks')}</label>
+        <button onclick={exportConfig}>{t('adm.configExport')}</button>
+        <label class="btn">{t('adm.configImport')}<input type="file" accept="application/json,.json" hidden onchange={pickConfig} aria-label={t('adm.configFile')} /></label>
+      </div>
+      {#if cfgLinks}<p class="muted">{t('adm.configLinksWarn')}</p>{/if}
+      {#if cfgProblems.length}
+        <div class="notice" role="alert"><strong>{t('adm.configRefused')}</strong>
+          <ul>{#each cfgProblems as pr}<li>{pr}</li>{/each}</ul></div>
+      {/if}
+      {#if cfgSummary}
+        <div class="notice" role="status">
+          {#if cfgSummary.nothing}
+            <p>{t('adm.configNothing')}</p>
+          {:else}
+            <strong>{t('adm.configWould')}</strong>
+            <ul>
+              <li>{t('adm.configRoots', { n: cfgSummary.rootsNew, have: cfgSummary.rootsHave })}</li>
+              <li>{t('adm.configLinks', { n: cfgSummary.linksNew, have: cfgSummary.linksHave, expired: cfgSummary.linksExpired })}</li>
+              <li>{t('adm.configSettings', { a: t('adm.config' + { set: 'Set', kept: 'Kept', none: 'None' }[cfgSummary.publicUrl]), b: t('adm.config' + { set: 'Set', kept: 'Kept', none: 'None' }[cfgSummary.globalKbps]) })}</li>
+            </ul>
+            <div class="row wrap"><button class="primary" onclick={applyConfig}>{t('adm.configApply')}</button><button onclick={() => (cfgPending = null)}>{t('common.cancel')}</button></div>
+          {/if}
+        </div>
       {/if}
     </div>
 
