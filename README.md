@@ -99,6 +99,9 @@ The upload chunk sizes are tuned for Cloudflare's limits and work just as well b
 The admin token is printed once on first start (`--reset-admin-token` issues a new one). Only folders beneath
 `--parent` can be shared.
 
+**Container image** (`ghcr.io/doccaz/dropbridge`, amd64 and arm64): `latest` is the newest release, `0.8` and `0.8.0`
+follow a release line or pin one, and `main` is the development build.
+
 **Docker Compose with Cloudflare Tunnel**: see [deploy/compose](deploy/compose/compose.yaml).
 
     cd deploy/compose && cp .env.example .env   # set TUNNEL_TOKEN and SHARE_DIR
