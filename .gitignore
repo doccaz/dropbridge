@@ -12,3 +12,4 @@ internal/ui/dist/*
 bin/
 .devdata/
 __pycache__/
+dist/

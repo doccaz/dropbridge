@@ -92,7 +92,12 @@ The upload chunk sizes are tuned for Cloudflare's limits and work just as well b
 
 ## Run it
 
-**Binary** (`make build`, needs Go 1.26 and Node 22):
+**Prebuilt binary** (Linux, amd64 or arm64): download `dropbridge_<version>_linux_<arch>.tar.gz` and `SHA256SUMS` from the
+[latest release](https://github.com/doccaz/dropbridge/releases/latest), check it with `sha256sum -c --ignore-missing SHA256SUMS`,
+and unpack it. The archive includes a systemd unit with the install steps in its header
+([deploy/systemd](deploy/systemd/dropbridge.service)).
+
+**Binary from source** (`make build`, needs Go 1.26 and Node 22):
 
     ./bin/dropbridge --parent /srv/exchange --data-dir ~/.dropbridge
 

@@ -1,0 +1,36 @@
+# dropbridge as a systemd service, for the release binary.
+#   sudo install -m 0755 dropbridge /usr/local/bin/
+#   sudo useradd --system --home-dir /var/lib/dropbridge --shell /usr/sbin/nologin dropbridge
+#   sudo install -m 0644 dropbridge.service /etc/systemd/system/
+#   (edit --parent and ReadWritePaths below to the folder customers may reach; it must be writable by dropbridge)
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dropbridge
+#   sudo journalctl -u dropbridge | grep -A2 "Admin token"     (shown once, first start only)
+# Put a tunnel or an HTTPS reverse proxy in front of 127.0.0.1:8080; the admin stays on 127.0.0.1:8081.
+[Unit]
+Description=dropbridge temporary file exchange
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=dropbridge
+Group=dropbridge
+StateDirectory=dropbridge
+ExecStart=/usr/local/bin/dropbridge --parent /srv/dropbridge --data-dir /var/lib/dropbridge --public-addr 127.0.0.1:8080
+# The address customers use; the admin UI builds copied links from it.
+#Environment=DROPBRIDGE_PUBLIC_URL=https://files.example.org
+# A webhook is a secret: keep it in a file only root can read.
+#EnvironmentFile=-/etc/dropbridge/env
+Restart=on-failure
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/srv/dropbridge
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
