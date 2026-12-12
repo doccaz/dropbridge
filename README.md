@@ -36,6 +36,60 @@ Customers only need a browser and HTTPS on 443. You share a folder through an ad
 
 <img src="docs/screenshots/customer-phone-dark.png" alt="The customer page on a phone, dark scheme" width="240">
 
+## Quick start
+
+Pick one of two ways in. Both assume a Linux machine with Docker.
+
+### A. With a Cloudflare Tunnel (no open ports)
+
+You need a domain on Cloudflare (the Free plan is enough) and Docker with the compose plugin.
+
+1. **Create the tunnel.** In the Zero Trust dashboard: **Networks > Tunnels > Create a tunnel > Cloudflared**, give it a
+   name, and on the install page copy the token (the long string after `--token` in the Docker command). Don't run that
+   command: the compose file runs `cloudflared` for you.
+2. **Give it a public hostname.** In the tunnel's settings, add a public hostname such as `files.example.org` with service
+   type **HTTP** and URL `dropbridge:8080`.
+3. **Fill in `.env`:**
+
+       cd deploy/compose && cp .env.example .env
+
+   Set `TUNNEL_TOKEN`, `PUBLIC_URL=https://files.example.org`, `SHARE_DIR` (the folder customers may reach) and
+   `SHARE_UID`/`SHARE_GID` to the owner of that folder (`stat -c '%u %g' /srv/dropbridge`).
+4. **Start it and get the admin token** (printed once, on the first start only):
+
+       docker compose up -d
+       docker compose logs dropbridge | grep -A2 "Admin token"
+
+5. **Open the admin** at `http://127.0.0.1:8081` on the same machine (or through `ssh -L 8081:127.0.0.1:8081`), sign in
+   with the token, share a folder and create a link.
+6. **Check it from outside:** open the link on a phone with Wi-Fi off.
+
+### B. Behind your own HTTPS reverse proxy
+
+No Cloudflare account needed: any proxy that terminates TLS works. This example uses [Caddy](https://caddyserver.com),
+which gets a certificate by itself once `files.example.org` points at the machine and ports 80 and 443 are open.
+
+1. **Start dropbridge** on the host network, so the admin stays on loopback and the proxy's address is trusted by default:
+
+       docker run -d --name dropbridge --restart unless-stopped --network host \
+         --user "$(stat -c '%u:%g' /srv/dropbridge)" \
+         -v dropbridge-data:/data -v /srv/dropbridge:/shares \
+         ghcr.io/doccaz/dropbridge:latest \
+         --public-addr=127.0.0.1:8080 --public-url=https://files.example.org
+       docker logs dropbridge | grep -A2 "Admin token"
+
+2. **Put the proxy in front** of the public port only. A complete `Caddyfile`:
+
+       files.example.org {
+           reverse_proxy 127.0.0.1:8080
+       }
+
+3. **Open the admin** at `http://127.0.0.1:8081` on that machine (or through `ssh -L`), share a folder and create a link.
+
+Never proxy the admin port (`8081`) to the internet; to reach it from elsewhere, see
+[The admin page through the tunnel](#the-admin-page-through-the-tunnel-optional) or use `ssh -L` or a tailnet.
+The upload chunk sizes are tuned for Cloudflare's limits and work just as well behind any other proxy.
+
 ## Run it
 
 **Binary** (`make build`, needs Go 1.26 and Node 22):
