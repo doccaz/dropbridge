@@ -524,7 +524,7 @@ export default {
 
   // ---- criar semelhante -------------------------------------------------------------------------------------------
   'adm.similar': 'Criar semelhante',
-  'adm.similarAria': 'Criar um novo link como {label}',
+  'adm.similarAria': 'Criar um novo link igual a {label}',
   'adm.similarNote': 'Copiado de “{label}”. Confira as configurações e depois crie o link.',
   'adm.similarPw': 'O link original tem senha, e ela não pode ser copiada.',
   'adm.similarNoPw': 'Criar o novo link sem senha',
@@ -534,7 +534,7 @@ export default {
   'pub.direct': 'Link direto',
   'pub.directAria': 'Link direto para {name}',
   'dl.title': 'Link direto',
-  'dl.intro': 'Para um servidor ou um script. Qualquer pessoa com este link pode baixar este arquivo até {when}, sem entrar. Ele deixa de funcionar antes se o remetente cancelar o compartilhamento ou mudar a senha.',
+  'dl.intro': 'Para um servidor ou um script. Qualquer pessoa com este link pode baixar este arquivo até {when}, sem fazer login. Ele deixa de funcionar antes se o remetente cancelar o compartilhamento ou mudar a senha.',
   'dl.lifetime': 'Válido por',
   'dl.hours': { one: '{n} hora', other: '{n} horas' },
   'dl.creating': 'Criando o link…',
@@ -554,7 +554,7 @@ export default {
   'pub.oneTime': 'Este link vale para um único download.',
   'pub.noneLeft': 'Este link não tem mais downloads.',
   'adm.maxDownloads': 'Limite de downloads (arquivos, 0 = sem limite)',
-  'adm.maxDownloadsHelp': 'Um link de uso único é um limite de 1. Visualizações, ZIPs de pasta e links diretos ficam desativados em um link com limite, para que todo download seja contado.',
+  'adm.maxDownloadsHelp': 'Para um link de uso único, use o limite 1. Visualizações, ZIPs de pasta e links diretos ficam desativados em um link com limite, para que todo download seja contado.',
   'adm.downloadsPill': 'downloads {used}/{max}',
   'adm.usedUpPill': 'limite atingido',
   'edit.changed.download limit': 'limite de downloads',
@@ -571,7 +571,7 @@ export default {
   'adm.retIpsHours': { one: 'Os endereços dos clientes são apagados do registro de atividade após {n} hora.', other: 'Os endereços dos clientes são apagados do registro de atividade após {n} horas.' },
   'adm.retDry': 'Simulação: nada é apagado; o log do servidor diz o que seria.',
   'adm.retNote': 'Só são apagados arquivos que chegaram por um envio e continuam inalterados. As pastas permanecem.',
-  'ev.retention_delete': 'apagado pela retenção',
+  'ev.retention_delete': 'apagado pela política de retenção',
 
   // ---- recibos e listas de checksum ---------------------------------------------------------------------------------
   'pub.receipt': 'Baixar recibo',
@@ -635,8 +635,8 @@ export default {
   'st.estimateUp': 'Um arquivo de 1 GiB leva cerca de {t} para ser enviado.',
   'st.estimateDown': 'Um arquivo de 1 GiB leva cerca de {t} para ser baixado.',
   'st.ok': 'Sua conexão está boa para este link.',
-  'st.slow': 'Lenta para este link: cada rodada de partes do envio ({size} no total) leva cerca de {s} s. Os envios devem funcionar, mas devagar; se falharem, avise o remetente.',
-  'st.risky': 'Lenta demais para o tamanho de parte deste link: uma rodada de partes do envio leva cerca de {s} s, perto dos 2 minutos que um proxy espera. Os envios podem falhar. Peça ao remetente que reduza o limite de velocidade do link, para que sejam usadas partes menores.',
+  'st.slow': 'Lenta para este link: cada lote de partes do envio ({size} no total) leva cerca de {s} s. Os envios devem funcionar, mas devagar; se falharem, avise o remetente.',
+  'st.risky': 'Lenta demais para o tamanho de parte deste link: um lote de partes do envio leva cerca de {s} s, perto do limite de 2 minutos que um proxy costuma esperar. Os envios podem falhar. Peça ao remetente que reduza o limite de velocidade do link, para que sejam usadas partes menores.',
   'st.sent': 'O remetente pode ver estes números no registro de atividade.',
   'st.failed': 'O teste não pôde terminar: {why}',
   'ev.speedtest': 'teste de conexão',
