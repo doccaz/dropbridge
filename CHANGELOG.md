@@ -3,9 +3,12 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.8.1] - 2026-12-12
+
+Easier to install: prebuilt binaries, a Helm chart, a README quick start, and image tags that follow releases.
 
 ### Added
+- **README quick start**: step by step with a Cloudflare Tunnel, or behind your own HTTPS reverse proxy (a Caddy example).
 - **Prebuilt binaries**: each release carries Linux archives for amd64 and arm64 with `SHA256SUMS`, built by `make dist`,
   and a hardened systemd unit (`deploy/systemd`) with the install steps in its header.
 - **Helm chart** (`deploy/helm/dropbridge`), published with each release to `oci://ghcr.io/doccaz/charts/dropbridge`: one
@@ -13,6 +16,9 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
 
 ### Changed
 - **Image tags**: `latest` now follows releases only; `main` is the development build, and `X.Y` follows a release line.
+
+### Fixed
+- **Brazilian Portuguese**: clearer wording for five strings added since 0.4.0.
 
 ## [0.8.0] - 2026-12-04
 
