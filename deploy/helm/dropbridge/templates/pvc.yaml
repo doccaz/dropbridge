@@ -1,0 +1,20 @@
+{{- range $name, $p := dict "data" .Values.persistence.data "shares" .Values.persistence.shares }}
+{{- if not $p.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "dropbridge.fullname" $ }}-{{ $name }}
+  labels: {{- include "dropbridge.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ $p.accessMode | default "ReadWriteOnce" }}]
+  {{- with $p.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,24 @@
+dropbridge {{ .Chart.AppVersion }} is starting in namespace {{ .Release.Namespace }}.
+
+1. Get the admin token (printed once, on the first start only):
+     kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "dropbridge.fullname" . }} -c dropbridge | grep -A2 "Admin token"
+
+2. Open the admin page (it is never exposed outside the pod):
+     kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "dropbridge.fullname" . }} 8081:8081
+   then browse to http://localhost:8081
+{{- if .Values.cloudflared.enabled }}
+
+3. Customers reach dropbridge through your Cloudflare Tunnel. Its public hostname must point at http://localhost:8080.
+{{- end }}
+{{- if .Values.ingress.enabled }}
+
+{{ if .Values.cloudflared.enabled }}4{{ else }}3{{ end }}. Customers reach dropbridge at http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}
+{{- if not .Values.trustedProxies }}
+   Set trustedProxies to your pod CIDR, or the activity log shows the ingress controller's address instead of the customer's.
+{{- end }}
+{{- end }}
+{{- if and (not .Values.cloudflared.enabled) (not .Values.ingress.enabled) }}
+
+3. Nothing exposes the public port yet: enable cloudflared or ingress, or put your own proxy in front of the
+   {{ include "dropbridge.fullname" . }} service on port {{ .Values.service.port }}.
+{{- end }}

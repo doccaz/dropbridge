@@ -3,6 +3,17 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **Prebuilt binaries**: each release carries Linux archives for amd64 and arm64 with `SHA256SUMS`, built by `make dist`,
+  and a hardened systemd unit (`deploy/systemd`) with the install steps in its header.
+- **Helm chart** (`deploy/helm/dropbridge`), published with each release to `oci://ghcr.io/doccaz/charts/dropbridge`: one
+  replica, an optional `cloudflared` sidecar, an optional Ingress, existing claims for shares, the admin kept on loopback.
+
+### Changed
+- **Image tags**: `latest` now follows releases only; `main` is the development build, and `X.Y` follows a release line.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added

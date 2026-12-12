@@ -1,0 +1,11 @@
+apiVersion: v2
+name: dropbridge
+description: A temporary web file server for exchanging files with people behind strict firewalls and proxies.
+type: application
+# CI sets version and appVersion to the release tag when it packages the chart.
+version: 0.8.0
+appVersion: "0.8.0"
+home: https://github.com/doccaz/dropbridge
+sources: [https://github.com/doccaz/dropbridge]
+icon: https://raw.githubusercontent.com/doccaz/dropbridge/main/assets/banner.png
+keywords: [file-sharing, upload, cloudflare-tunnel]

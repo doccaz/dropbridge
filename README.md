@@ -112,7 +112,17 @@ follow a release line or pin one, and `main` is the development build.
     cd deploy/compose && cp .env.example .env   # set TUNNEL_TOKEN and SHARE_DIR
     docker compose up -d
 
-**Harvester / Kubernetes**: see [deploy/harvester/dropbridge.yaml](deploy/harvester/dropbridge.yaml)
+**Helm** (Kubernetes, Harvester): the chart is in [deploy/helm/dropbridge](deploy/helm/dropbridge/values.yaml) and
+published with each release.
+
+    helm install dropbridge oci://ghcr.io/doccaz/charts/dropbridge -n dropbridge --create-namespace \
+      --set cloudflared.token=<TUNNEL_TOKEN> --set publicUrl=https://files.example.org
+
+It runs one replica with a `cloudflared` sidecar, and the install notes show how to get the admin token and reach the
+admin with `kubectl port-forward`. Set `cloudflared.enabled=false` and `ingress.enabled=true` to use an Ingress instead,
+and `persistence.shares.existingClaim` to share an existing NFS or CSI volume.
+
+**Plain Kubernetes manifest**: [deploy/harvester/dropbridge.yaml](deploy/harvester/dropbridge.yaml)
 (one replica, `cloudflared` sidecar, admin reached with `kubectl port-forward`).
 
 In every case, point the tunnel's public hostname at the app's public port (`http://dropbridge:8080` in compose,

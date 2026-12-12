@@ -19,6 +19,7 @@ jobs:
       - run: touch internal/ui/dist/.gitkeep
       - run: go vet ./...
       - run: go test -race ./...
+      - run: helm lint deploy/helm/dropbridge --set cloudflared.token=lint
 
   image:
     needs: test
@@ -82,3 +83,22 @@ jobs:
             gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS --draft --verify-tag --title "$TAG" \
               --notes "Binaries attached by CI. Add the release notes, then publish."
           fi
+
+  chart:
+    # On a release tag: the Helm chart, versioned like the app, pushed to oci://ghcr.io/<owner>/charts/dropbridge.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm package deploy/helm/dropbridge --version "${VERSION#v}" --app-version "${VERSION#v}" -d chart-out
+          helm push chart-out/dropbridge-"${VERSION#v}".tgz "oci://ghcr.io/${OWNER,,}/charts"

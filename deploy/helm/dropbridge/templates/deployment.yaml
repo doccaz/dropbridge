@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "dropbridge.fullname" . }}
+  labels: {{- include "dropbridge.labels" . | nindent 4 }}
+spec:
+  replicas: 1                  # state is a single SQLite file: never more than one replica
+  strategy: { type: Recreate } # the volumes cannot be attached twice during a rollout
+  selector:
+    matchLabels: {{- include "dropbridge.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "dropbridge.selectorLabels" . | nindent 8 }}
+      {{- if and .Values.cloudflared.enabled (not .Values.cloudflared.existingSecret) }}
+      annotations:
+        checksum/tunnel: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      {{- end }}
+    spec:
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: dropbridge
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if or .Values.trustedProxies .Values.extraArgs }}
+          args:
+            {{- with .Values.trustedProxies }}
+            - --trusted-proxies={{ . }}
+            {{- end }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if or .Values.publicUrl .Values.extraEnv }}
+          env:
+            {{- with .Values.publicUrl }}
+            - name: DROPBRIDGE_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          # The admin port stays on the pod's loopback (the default): reach it with kubectl port-forward.
+          ports:
+            - { name: public, containerPort: 8080 }
+          readinessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: public }, periodSeconds: 30, failureThreshold: 3 }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: shares, mountPath: /shares }
+        {{- if .Values.cloudflared.enabled }}
+        - name: cloudflared
+          image: "{{ .Values.cloudflared.image.repository }}:{{ .Values.cloudflared.image.tag }}"
+          imagePullPolicy: {{ .Values.cloudflared.image.pullPolicy }}
+          args: [tunnel, --no-autoupdate, run]
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dropbridge.tunnelSecret" . }}
+                  key: {{ .Values.cloudflared.existingSecretKey }}
+          resources: {{- toYaml .Values.cloudflared.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+        {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.data.existingClaim | default (printf "%s-data" (include "dropbridge.fullname" .)) }}
+        - name: shares
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.shares.existingClaim | default (printf "%s-shares" (include "dropbridge.fullname" .)) }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

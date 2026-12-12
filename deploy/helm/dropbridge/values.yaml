@@ -1,0 +1,81 @@
+# Defaults for the dropbridge chart. dropbridge keeps its state in one SQLite file, so it always runs one replica.
+
+image:
+  repository: ghcr.io/doccaz/dropbridge
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The address customers use, e.g. https://files.example.org. The admin UI builds copied links from it (and can change it).
+publicUrl: ""
+
+# Address ranges whose CF-Connecting-IP / X-Forwarded-For headers are trusted for the client IP. Leave empty with the
+# cloudflared sidecar (it connects over the pod's loopback, which the app trusts by default). With an Ingress, set it
+# to your cluster's pod CIDR so the ingress controller's forwarded address is used.
+trustedProxies: ""
+
+# Extra flags for dropbridge (see the README's Configuration table), e.g. ["--min-free-mb=2048", "--trash-days=14"].
+extraArgs: []
+# Extra environment variables, e.g. a webhook kept in a Secret:
+#   - name: DROPBRIDGE_NOTIFY_URL
+#     valueFrom: { secretKeyRef: { name: dropbridge-notify, key: url } }
+extraEnv: []
+
+# Cloudflare Tunnel as a sidecar. Create the tunnel and its public hostname (pointing at http://localhost:8080) in the
+# Zero Trust dashboard, then give the token here or in an existing Secret.
+cloudflared:
+  enabled: true
+  image:
+    repository: cloudflare/cloudflared
+    tag: latest
+    pullPolicy: IfNotPresent
+  # The tunnel token. Prefer existingSecret, so the token stays out of your values file.
+  token: ""
+  existingSecret: ""
+  existingSecretKey: token
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 256Mi }
+
+# An Ingress instead of (or as well as) the tunnel. It reaches the public port only; the admin is never exposed.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: files.example.org
+  tls: []
+  #  - secretName: dropbridge-tls
+  #    hosts: [files.example.org]
+
+service:
+  type: ClusterIP
+  port: 8080
+
+persistence:
+  # The database and upload staging (/data).
+  data:
+    size: 1Gi
+    storageClass: ""
+    existingClaim: ""
+  # What can be shared (/shares). Point existingClaim at an NFS or CSI volume to share an existing folder.
+  shares:
+    size: 20Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 512Mi }
+
+# The user the app runs as. Set it to the owner of the shared folder when that is an existing volume.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
