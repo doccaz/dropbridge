@@ -104,8 +104,9 @@ and unpack it. The archive includes a systemd unit with the install steps in its
 The admin token is printed once on first start (`--reset-admin-token` issues a new one). Only folders beneath
 `--parent` can be shared.
 
-**Container image** (`ghcr.io/doccaz/dropbridge`, amd64 and arm64): `latest` is the newest release, `0.8` and `0.8.0`
-follow a release line or pin one, and `main` is the development build.
+**Container image** (`ghcr.io/doccaz/dropbridge`, amd64 and arm64): `latest` is the newest release, a minor
+version such as `0.8` follows that release line, a full version such as `0.8.1` pins one release, and `main` is the
+development build.
 
 **Docker Compose with Cloudflare Tunnel**: see [deploy/compose](deploy/compose/compose.yaml).
 
