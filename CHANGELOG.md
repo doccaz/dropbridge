@@ -3,7 +3,9 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-18
+
+Set up notifications from the admin page, with no restart and no environment variable. There is no schema change.
 
 ### Added
 - **Notification address in the admin page**: paste, replace or turn off the webhook (Slack, Discord, ntfy, JSON) under
