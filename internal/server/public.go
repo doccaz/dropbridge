@@ -62,7 +62,7 @@ type PublicConfig struct {
 	Space  func(path string) (total, free int64, ok bool)
 	Device func(path string) uint64
 	// Notify tells the administrator what happens (nil: nothing is sent).
-	Notify *notify.Notifier
+	Notify *notify.Switch
 	// DirectMax is the longest a direct download link may live; 0 turns direct links off (also for ones already handed out).
 	DirectMax time.Duration
 	// DeleteUploadsAfter is how long uploads are kept (0 = forever); it is only told to customers, the sweep is separate.

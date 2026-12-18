@@ -353,7 +353,15 @@ export default {
   'adm.notifyOn': 'Ativadas, enviando para um webhook {format}: envios (uma mensagem por lote), um link aberto pela primeira vez, cota esgotada, pouco espaço em disco.',
   'adm.notifyTest': 'Enviar um teste',
   'adm.notifySent': 'Notificação de teste enviada.',
-  'adm.notifyOff': 'Desativadas. Defina DROPBRIDGE_NOTIFY_URL com um webhook do Slack, Discord, ntfy ou JSON e reinicie. O endereço é um segredo; por isso é definido lá e nunca é exibido nesta página.',
+  'adm.notifyOff': 'Desativadas. Cole abaixo o endereço de um webhook do Slack, Discord, ntfy ou JSON para ativar.',
+  'adm.notifyClear': 'Desativar',
+  'adm.notifyAddress': 'Endereço do webhook',
+  'adm.notifyReplace': 'Salvo. Cole outro para trocar',
+  'adm.notifyFormat': 'Formato',
+  'adm.notifyFormatAuto': 'Detectar pelo endereço',
+  'adm.notifySaved': 'Endereço das notificações salvo.',
+  'adm.notifyCleared': 'Notificações desativadas.',
+  'adm.notifyHelp': 'O endereço é um segredo (contém o token do Slack ou do Discord, ou é o nome do tópico do ntfy); por isso nunca é exibido novamente depois de salvo. Ele fica em texto simples no banco de dados e nos backups. Use "Enviar um teste" para conferir. Um valor definido em DROPBRIDGE_NOTIFY_URL só vale até você salvar ou desativar um endereço aqui.',
 
   // ---- admin: sobre ----------------------------------------------------------------------------------------------
   'about.tagline': 'Um servidor web de arquivos temporário para trocar arquivos através de firewalls e proxies. Compartilhe uma pasta com um link; os clientes enviam e baixam pelo navegador.',

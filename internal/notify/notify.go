@@ -3,8 +3,9 @@
 // receiver) and is built so that it can never hurt a transfer: delivery is asynchronous, the queue is bounded and
 // drops when full, every attempt has a timeout, and a bulk upload becomes one message.
 //
-// The webhook address is a secret (Slack and Discord put the token in it). It is read once, never stored, never
-// returned, never logged. The text of a message contains only a link's label, file names and counts, never a link's
+// The webhook address is a secret (Slack and Discord put the token in it). It is never returned, never logged and
+// never put in an error. The admin can change it at runtime through a Switch; the server keeps it in its settings
+// (plain text: it has to be sent) and exposes only whether notifications are on and the format. The text of a message contains only a link's label, file names and counts, never a link's
 // address or token; file names come from customers, so every format neutralises them.
 package notify
 

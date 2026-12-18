@@ -28,6 +28,8 @@
   let roots = $state([])
   let disk = $state(null)
   let notifyInfo = $state(null)
+  let notifyInput = $state('') // write-only: the address is a secret and is never sent back by the server
+  let notifyFormat = $state('auto')
   let retention = $state(null)
   let links = $state([])
   let globalKbps = $state(0)
@@ -215,6 +217,15 @@
     if (ok) {
       say(t('adm.bandwidthUpdated'))
       await refresh()
+    }
+  }
+
+  async function saveNotify(url) {
+    const r = await guard(() => api('PUT', '/api/notify', { url, format: notifyFormat }))
+    if (r) {
+      notifyInfo = r
+      notifyInput = ''
+      say(url ? t('adm.notifySaved') : t('adm.notifyCleared'))
     }
   }
 
@@ -813,13 +824,29 @@
     <h2>{t('adm.notifications')}</h2>
     <div class="card">
       {#if notifyInfo?.enabled}
+        <p>{t('adm.notifyOn', { format: notifyInfo.format })}</p>
         <div class="row wrap">
-          <p class="grow">{t('adm.notifyOn', { format: notifyInfo.format })}</p>
           <button onclick={testNotify}>{t('adm.notifyTest')}</button>
+          <button onclick={() => saveNotify('')}>{t('adm.notifyClear')}</button>
         </div>
       {:else}
         <p class="muted">{t('adm.notifyOff')}</p>
       {/if}
+      <form class="field" onsubmit={(e) => { e.preventDefault(); if (notifyInput.trim()) saveNotify(notifyInput) }}>
+        <label for="notify-url">{t('adm.notifyAddress')}</label>
+        <input id="notify-url" type="password" placeholder={notifyInfo?.enabled ? t('adm.notifyReplace') : 'https://ntfy.sh/a-long-random-topic'} bind:value={notifyInput} autocomplete="new-password" spellcheck="false" />
+        <div class="row wrap inline" style="margin-top: var(--s-2)">
+          <select aria-label={t('adm.notifyFormat')} bind:value={notifyFormat}>
+            <option value="auto">{t('adm.notifyFormatAuto')}</option>
+            <option value="ntfy">ntfy</option>
+            <option value="slack">Slack</option>
+            <option value="discord">Discord</option>
+            <option value="json">JSON</option>
+          </select>
+          <button disabled={!notifyInput.trim()}>{t('common.save')}</button>
+        </div>
+        <p class="muted">{t('adm.notifyHelp')}</p>
+      </form>
     </div>
   {/if}
 </main>

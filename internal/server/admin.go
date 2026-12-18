@@ -53,7 +53,7 @@ type AdminConfig struct {
 	TrashKeepDays      int                                   // how long deleted items stay recoverable; 0 means 7
 	Mounts             MountSource                           // lists mounted file systems; defaults to /proc/self/mountinfo
 	Space              func(path string) (total, free int64) // size and free space of the file system holding a path; defaults to statfs
-	Notify             *notify.Notifier                      // optional: status and test endpoints for the webhook
+	Notify             *notify.Switch                        // optional: status and test endpoints for the webhook
 	DeleteUploadsAfter time.Duration                         // retention as configured, for the status line (the sweeps run in main)
 	ForgetIPsAfter     time.Duration
 	RetentionDryRun    bool
@@ -71,6 +71,9 @@ func NewAdmin(c AdminConfig) http.Handler { return newAdmin(c).handler() }
 func newAdmin(c AdminConfig) *admin {
 	if c.Now == nil {
 		c.Now = time.Now
+	}
+	if c.Notify == nil {
+		c.Notify = notify.NewSwitch(notify.Config{}) // always present, so the page can switch notifications on
 	}
 	return &admin{AdminConfig: c, startedAt: c.Now()}
 }
@@ -94,6 +97,7 @@ func (a *admin) handler() http.Handler {
 	mux.Handle("GET /api/disk", a.auth(a.disk))
 	mux.Handle("GET /api/retention", a.auth(a.retention))
 	mux.Handle("GET /api/notify", a.auth(a.notifyStatus))
+	mux.Handle("PUT /api/notify", a.auth(a.putNotify))
 	mux.Handle("POST /api/notify/test", a.auth(a.notifyTest))
 	mux.Handle("POST /api/roots", a.auth(a.addRoot))
 	mux.Handle("DELETE /api/roots/{id}", a.auth(a.deleteRoot))
@@ -333,11 +337,11 @@ func (a *admin) disk(w http.ResponseWriter, r *http.Request) {
 // notifyStatus says whether notifications are on and which format they use. The address is a secret (it carries
 // the Slack or Discord token), so it is not part of any response.
 func (a *admin) notifyStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.Notify != nil, "format": a.Notify.Describe()})
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.Notify.Enabled(), "format": a.Notify.Describe()})
 }
 
 func (a *admin) notifyTest(w http.ResponseWriter, r *http.Request) {
-	if a.Notify == nil {
+	if !a.Notify.Enabled() {
 		http.Error(w, "notifications are not configured", http.StatusConflict)
 		return
 	}

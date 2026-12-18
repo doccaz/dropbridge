@@ -162,7 +162,7 @@ name that is not on its list.
 | `--forget-ips-after` | `DROPBRIDGE_FORGET_IPS_AFTER` | `0` (keep; e.g. `168h` = 7 days) |
 | `--retention-dry-run` | `DROPBRIDGE_RETENTION_DRY_RUN=1` | off (with the first flag: only log what would be deleted) |
 | `--direct-link-max` | `DROPBRIDGE_DIRECT_LINK_MAX` | `24h` (the longest a direct link may live; `0` turns them off) |
-| `--notify-url` | `DROPBRIDGE_NOTIFY_URL` | none (a webhook; a secret, so use the variable) |
+| `--notify-url` | `DROPBRIDGE_NOTIFY_URL` | none (a webhook; a secret, so use the variable; seeds the setting on first start, then the admin page wins) |
 | `--notify-format` | `DROPBRIDGE_NOTIFY_FORMAT` | `auto` (`slack`, `discord`, `ntfy` or `json`) |
 | `--admin-hosts` | `DROPBRIDGE_ADMIN_HOSTS` | none (extra Host names, e.g. a tailnet name) |
 | `--trusted-proxies` | `DROPBRIDGE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` |
@@ -229,14 +229,19 @@ make calls fail after a bounded time instead of waiting forever; the price is th
 
 ## Notifications
 
-Set `DROPBRIDGE_NOTIFY_URL` to a webhook and dropbridge tells you when files arrive, when a link is opened for the first
+Paste a webhook address in the admin page (**Notifications**), or set `DROPBRIDGE_NOTIFY_URL`, and dropbridge tells you when files arrive, when a link is opened for the first
 time, when a link's upload quota is used up and when the disk is too full to accept uploads. Slack, Discord and
 [ntfy](https://ntfy.sh) addresses are recognised, anything else gets a small JSON document (`event`, `link`, `files`,
-`count`, `bytes`, `time`, `text`). The admin page shows whether it is on and has a **Send a test** button.
+`count`, `bytes`, `time`, `text`). The admin page shows whether it is on, saves or replaces the address without a restart,
+turns it off, and has a **Send a test** button.
 
-- **The address is a secret**: Slack and Discord put a token in it. It is read from the environment (a flag would show in
-  the process list), never stored in the database, never returned by the API and never written to a log; delivery errors
-  are logged without it.
+- **The address is a secret**: Slack and Discord put a token in it, and an ntfy topic name is the only thing protecting it.
+  The admin page is write-only: it never shows the address again, and no API response, activity-log entry, config export
+  or error message contains it. An address set on the page is stored **in plain text in the database** (dropbridge has to
+  send it, so it cannot be hashed), so it is also in the database's backups; protect them like the admin token.
+  `DROPBRIDGE_NOTIFY_URL` (prefer it to the flag, which would show in the process list) only seeds the setting on the first
+  start: once you save or turn off an address on the page, the page wins and the variable is ignored. Delivery errors are
+  logged without the address.
 - **Never in a message**: a link's address or token. Messages carry the link's label, file names and sizes.
 - **File names come from customers**, so each format neutralises them: Slack text is escaped (no `<!channel>`), Discord
   messages disable all mentions, and control characters and line breaks are removed everywhere.

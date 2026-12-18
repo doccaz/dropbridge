@@ -3,6 +3,18 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **Notification address in the admin page**: paste, replace or turn off the webhook (Slack, Discord, ntfy, JSON) under
+  Notifications, with a format picker, without restarting. The field is write-only: the address is never shown again and
+  never appears in an API response, the activity log, the config export or an error message.
+
+### Changed
+- The notification address can now be stored: it lives **in plain text in the database** (and its backups) once saved on the
+  page. `DROPBRIDGE_NOTIFY_URL` only seeds it on the first start; after you save or turn off an address on the page, the
+  page wins. Whoever holds the admin token can make the server POST to any http(s) address (the admin can already delete files).
+
 ## [0.8.1] - 2026-12-12
 
 Easier to install: prebuilt binaries, a Helm chart, a README quick start, and image tags that follow releases.

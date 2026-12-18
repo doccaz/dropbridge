@@ -68,7 +68,7 @@ func main() {
 		publicURL  = flag.String("public-url", env("DROPBRIDGE_PUBLIC_URL", ""), "address customers use, e.g. https://files.example.org; the admin UI builds copied links from it (can be changed there)")
 		trashDays  = flag.Int("trash-days", envInt("DROPBRIDGE_TRASH_DAYS", 7), "how many days what the administrator deletes stays recoverable in the share's trash")
 		minFreeMB  = flag.Int("min-free-mb", envInt("DROPBRIDGE_MIN_FREE_MB", 1024), "refuse an upload that would leave less than this many MiB free on the disk (0 switches the guard off)")
-		notifyURL  = flag.String("notify-url", env("DROPBRIDGE_NOTIFY_URL", ""), "webhook that is told about uploads, first openings, full quotas and low disk (Slack, Discord, ntfy or generic JSON). It is a secret: prefer the environment variable, which does not show in the process list")
+		notifyURL  = flag.String("notify-url", env("DROPBRIDGE_NOTIFY_URL", ""), "webhook that is told about uploads, first openings, full quotas and low disk (Slack, Discord, ntfy or generic JSON). It is a secret: prefer the environment variable, which does not show in the process list. It only seeds the setting on the first start; the admin page changes it afterwards")
 		notifyFmt  = flag.String("notify-format", env("DROPBRIDGE_NOTIFY_FORMAT", "auto"), "auto, slack, discord, ntfy or json (auto picks from the address)")
 		directMax  = flag.Duration("direct-link-max", envDurationOr("DROPBRIDGE_DIRECT_LINK_MAX", 24*time.Hour), "the longest a direct download link (a signed address for one file, for scripts and servers) may live; 0 turns direct links off")
 		delUploads = flag.Duration("delete-uploads-after", envDurationOr("DROPBRIDGE_DELETE_UPLOADS_AFTER", 0), "delete files customers uploaded this long after they arrived (0 = never). Only files that arrived through an upload, and are unchanged, are ever deleted; try --retention-dry-run first")
@@ -163,11 +163,11 @@ func main() {
 		log.Fatalf("--public-url: %v", err)
 	}
 
-	notifier, err := notify.New(notify.Config{URL: *notifyURL, Format: *notifyFmt, Logf: log.Printf})
-	if err != nil {
+	notifier := notify.NewSwitch(notify.Config{Logf: log.Printf})
+	if err := server.LoadNotify(st, notifier, *notifyURL, *notifyFmt); err != nil {
 		log.Fatalf("notifications: %v", err)
 	}
-	if notifier != nil {
+	if notifier.Enabled() {
 		log.Printf("notifications on (%s)", notifier.Describe())
 	}
 	defer notifier.Close(5 * time.Second)

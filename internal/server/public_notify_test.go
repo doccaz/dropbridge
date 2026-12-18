@@ -92,13 +92,13 @@ func (h *hook) raws() []string {
 	return append([]string(nil), h.raw...)
 }
 
-func (h *hook) notifier(t *testing.T) *notify.Notifier {
+func (h *hook) notifier(t *testing.T) *notify.Switch {
 	return h.notifierWindow(t, 20*time.Millisecond)
 }
 
-func (h *hook) notifierWindow(t *testing.T, window time.Duration) *notify.Notifier {
-	n, err := notify.New(notify.Config{URL: h.URL + "/secret-path-TOKEN", Format: "json", Window: window, Timeout: time.Second, Logf: func(string, ...any) {}})
-	if err != nil {
+func (h *hook) notifierWindow(t *testing.T, window time.Duration) *notify.Switch {
+	n := notify.NewSwitch(notify.Config{Window: window, Timeout: time.Second, Logf: func(string, ...any) {}})
+	if err := n.Set(h.URL+"/secret-path-TOKEN", "json"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { n.Close(time.Second) })

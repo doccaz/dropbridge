@@ -353,7 +353,15 @@ export default {
   'adm.notifyOn': 'On, sending to a {format} webhook: uploads (one message per batch), a link opened for the first time, a full quota, low disk space.',
   'adm.notifyTest': 'Send a test',
   'adm.notifySent': 'Test notification sent.',
-  'adm.notifyOff': 'Off. Set DROPBRIDGE_NOTIFY_URL to a Slack, Discord, ntfy or JSON webhook and restart. The address is a secret, so it is set there and never shown on this page.',
+  'adm.notifyOff': 'Off. Paste a Slack, Discord, ntfy or JSON webhook address below to turn it on.',
+  'adm.notifyClear': 'Turn off',
+  'adm.notifyAddress': 'Webhook address',
+  'adm.notifyReplace': 'Saved. Paste a new address to replace',
+  'adm.notifyFormat': 'Format',
+  'adm.notifyFormatAuto': 'Detect from the address',
+  'adm.notifySaved': 'Notification address saved.',
+  'adm.notifyCleared': 'Notifications turned off.',
+  'adm.notifyHelp': 'The address is a secret (it carries the Slack or Discord token, or is the ntfy topic name), so it is never shown again once saved. It is stored in plain text in the database and its backups. Use "Send a test" to check it. A value set with DROPBRIDGE_NOTIFY_URL only applies until you save or turn off an address here.',
 
   // ---- admin: about -----------------------------------------------------------------------------------------------
   'about.tagline': 'A temporary web file server for exchanging files through firewalls and proxies. Share a folder with a link; customers upload and download in their browser.',

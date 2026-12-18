@@ -16,7 +16,8 @@ func TestAdminNotifyStatusNeverShowsTheAddress(t *testing.T) {
 		t.Fatalf("off: %d %s", w.Code, w.Body)
 	}
 	h := newHook(t)
-	n, _ := notify.New(notify.Config{URL: h.URL + "/hooks/SECRET-TOKEN-xyz", Format: "slack", Logf: func(string, ...any) {}})
+	n := notify.NewSwitch(notify.Config{Logf: func(string, ...any) {}})
+	n.Set(h.URL+"/hooks/SECRET-TOKEN-xyz", "slack")
 	t.Cleanup(func() { n.Close(time.Second) })
 	e.admin.Notify = n
 	w = e.do("GET", "/api/notify", "", nil)
@@ -44,7 +45,8 @@ func TestAdminNotifyTestSendsAndReportsFailuresWithoutTheAddress(t *testing.T) {
 		t.Fatalf("nothing configured: %d", w.Code)
 	}
 	h := newHook(t)
-	n, _ := notify.New(notify.Config{URL: h.URL + "/hooks/SECRET-TOKEN-xyz", Format: "json", Logf: func(string, ...any) {}})
+	n := notify.NewSwitch(notify.Config{Logf: func(string, ...any) {}})
+	n.Set(h.URL+"/hooks/SECRET-TOKEN-xyz", "json")
 	t.Cleanup(func() { n.Close(time.Second) })
 	e.admin.Notify = n
 	if w := e.do("POST", "/api/notify/test", "", nil); w.Code != 204 {
