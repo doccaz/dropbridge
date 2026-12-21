@@ -42,7 +42,7 @@ All optional; set them as environment variables.
 | `DROPBRIDGE_AWS_SSH_CIDR` | your current public address | A CIDR, or `none`. `launch.sh` needs SSH to finish the setup, so `none` is for later: `admin.sh` opens it again for your address. |
 | `DROPBRIDGE_AWS_OWNER` | the name in your AWS identity | Value of the `Owner` tag. |
 | `DROPBRIDGE_NOTIFY_URL` | none | Notification webhook (Slack, Discord, ntfy, JSON), configured after boot through the admin API. |
-| `DROPBRIDGE_AWS_NTFY` | `0` | `1` generates a random [ntfy.sh](https://ntfy.sh) topic instead; subscribe to it in the ntfy app. |
+| `DROPBRIDGE_AWS_NTFY` | `0` | `1` generates a random [ntfy.sh](https://ntfy.sh) topic instead. `launch.sh` prints it at the end (the admin page never shows it again); subscribe to it in the ntfy app. |
 | `DROPBRIDGE_AWS_DRY_RUN` | `0` | Same as `--dry-run`. |
 | `DROPBRIDGE_AWS_ADMIN_PORT` | `8081` | Local port used by `admin.sh`. |
 

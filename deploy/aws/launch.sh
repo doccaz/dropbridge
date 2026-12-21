@@ -227,8 +227,10 @@ TOKEN=$(ssh "${SSH_OPTS[@]}" "ec2-user@$HOST" 'sudo docker logs dropbridge 2>&1 
 [ -n "$TOKEN" ] || die "could not read the admin token from the container's log"
 printf '%s\n' "$TOKEN" >"$STATE_DIR/admin-token"
 
+NTFY_GENERATED=0
 if [ -z "$NOTIFY_URL" ] && [ "${DROPBRIDGE_AWS_NTFY:-0}" = 1 ]; then
   NOTIFY_URL="https://ntfy.sh/dropbridge-$(openssl rand -hex 16)"
+  NTFY_GENERATED=1
 fi
 if [ -n "$NOTIFY_URL" ]; then printf '%s\n' "$NOTIFY_URL" >"$STATE_DIR/notify-url"; fi
 
@@ -257,13 +259,19 @@ done
 
 trap - ERR
 NOTIFY_LINE=
-if [ -n "$NOTIFY_URL" ]; then NOTIFY_LINE="  Notifications    address saved in $STATE_DIR/notify-url"; fi
+if [ "$NTFY_GENERATED" = 1 ]; then
+  # The admin page never shows the address again, so this is the one place to read it.
+  NOTIFY_LINE="  ntfy topic       $NOTIFY_URL
+                   Subscribe in the ntfy app: topic ${NOTIFY_URL##*/} on ntfy.sh. Also saved in $STATE_DIR/notify-url"
+elif [ -n "$NOTIFY_URL" ]; then
+  NOTIFY_LINE="  Notifications    address saved in $STATE_DIR/notify-url"
+fi
 cat <<DONE
 
 dropbridge "$NAME" is up.
   Public address   https://$CFDOMAIN   (links are built from it)
   Admin            $here/admin.sh      (opens an SSH tunnel; then browse to http://localhost:8081)
-  Admin token      $STATE_DIR/admin-token
+  Admin token      cat $STATE_DIR/admin-token
 $NOTIFY_LINE
   Tear it down     DROPBRIDGE_AWS_NAME=$NAME $here/teardown.sh
 DONE
