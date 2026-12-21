@@ -42,3 +42,24 @@ tagfilter() { printf 'Name=tag:%s,Values=%s' "$TAG_KEY" "$NAME"; }
 ssh_opts() {
   SSH_OPTS=(-i "$STATE_DIR/key.pem" -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$STATE_DIR/known_hosts" -o ConnectTimeout=8 -o LogLevel=ERROR)
 }
+
+# Command-line options win over the DROPBRIDGE_AWS_* variables: --flag value (or --flag=value) sets the variable.
+# $3 lists the flags the calling script accepts.
+apply_flag() {
+  local flag=$1 val=$2 allowed=$3 var
+  case " $allowed " in *" $flag "*) ;; *) die "unknown option: $flag (see --help)" ;; esac
+  case $flag in
+    --name) var=DROPBRIDGE_AWS_NAME ;;
+    --region) var=DROPBRIDGE_AWS_REGION ;;
+    --instance-type) var=DROPBRIDGE_AWS_INSTANCE_TYPE ;;
+    --disk-gb) var=DROPBRIDGE_AWS_DISK_GB ;;
+    --version) var=DROPBRIDGE_AWS_VERSION ;;
+    --vpc-cidr) var=DROPBRIDGE_AWS_VPC_CIDR ;;
+    --ssh-cidr) var=DROPBRIDGE_AWS_SSH_CIDR ;;
+    --owner) var=DROPBRIDGE_AWS_OWNER ;;
+    --notify-url) var=DROPBRIDGE_NOTIFY_URL ;;
+    --admin-port) var=DROPBRIDGE_AWS_ADMIN_PORT ;;
+    *) die "unknown option: $flag" ;;
+  esac
+  export "$var=$val"
+}

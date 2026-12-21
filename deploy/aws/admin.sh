@@ -6,19 +6,24 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 
-case ${1:-} in
-  -h | --help)
-    cat <<'USAGE'
-Usage: admin.sh
+usage() {
+  cat <<'USAGE'
+Usage: admin.sh [--name NAME] [--region REGION] [--admin-port PORT]
 
-Uses DROPBRIDGE_AWS_NAME (default: dropbridge), the AWS CLI environment, and the state that launch.sh saved on this
-machine. DROPBRIDGE_AWS_ADMIN_PORT sets the local port (default: 8081). Press Ctrl+C to close the tunnel.
+Opens the admin tunnel of the deployment launch.sh made on this machine. Each option has a variable that is used when
+the option is not given: DROPBRIDGE_AWS_NAME (default: dropbridge), DROPBRIDGE_AWS_REGION, DROPBRIDGE_AWS_ADMIN_PORT
+(default: 8081). Credentials come from the AWS CLI environment. Press Ctrl+C to close the tunnel.
 USAGE
-    exit 0
-    ;;
-  "") ;;
-  *) die "unknown argument: $1" ;;
-esac
+}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h | --help) usage; exit 0 ;;
+    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--name --region --admin-port"; shift ;;
+    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--name --region --admin-port"; shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
 
 need aws; need ssh; need curl
 config

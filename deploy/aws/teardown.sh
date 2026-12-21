@@ -9,26 +9,31 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat <<'USAGE'
-Usage: teardown.sh [--yes] [--list]
+Usage: teardown.sh [--name NAME] [--region REGION] [--yes] [--list]
 
-Deletes the deployment named by DROPBRIDGE_AWS_NAME (default: dropbridge) in the current region:
-CloudFront distribution, instance, Elastic IP, key pair, security group, subnet, route table, internet gateway, VPC.
-It prints what it found and asks you to type the name before deleting. Credentials and region come from the AWS CLI
-environment, as for launch.sh. Uploaded files on the instance are deleted with it: copy them off first.
+Deletes the deployment NAME in REGION: CloudFront distribution, instance, Elastic IP, key pair, security group, subnet,
+route table, internet gateway, VPC. It prints what it found and asks you to type the name before deleting.
+Uploaded files on the instance are deleted with it: copy them off first.
 
-  --yes    do not ask (for scripts)
-  --list   only show what would be deleted
+  --name NAME      the deployment (DROPBRIDGE_AWS_NAME, default: dropbridge)
+  --region REGION  (DROPBRIDGE_AWS_REGION, then AWS_REGION, AWS_DEFAULT_REGION, the profile's region)
+  --yes            do not ask (for scripts)
+  --list           only show what would be deleted (--dry-run is the same)
+
+Credentials come from the AWS CLI environment, as for launch.sh.
 USAGE
 }
 
 YES=0
 LIST=0
-for a in "$@"; do
-  case $a in
-    --yes) YES=1 ;;
-    --list | --dry-run) LIST=1 ;;
+while [ $# -gt 0 ]; do
+  case $1 in
     -h | --help) usage; exit 0 ;;
-    *) usage >&2; die "unknown argument: $a" ;;
+    --yes) YES=1; shift ;;
+    --list | --dry-run) LIST=1; shift ;;
+    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--name --region"; shift ;;
+    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--name --region"; shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
   esac
 done
 

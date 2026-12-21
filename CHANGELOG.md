@@ -5,6 +5,9 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
 
 ## [Unreleased]
 
+### Added
+- **Command-line options for `deploy/aws`**: `--name`, `--region`, `--instance-type`, `--disk-gb`, `--version`, `--ssh-cidr`, `--vpc-cidr`, `--owner`, `--ntfy`, `--dry-run` for `launch.sh`, `--name` and `--region` for `teardown.sh`, and `--name`, `--region`, `--admin-port` for `admin.sh`. An option wins over its `DROPBRIDGE_AWS_*` variable, which still works as the default.
+
 ### Changed
 - **`deploy/aws/launch.sh`** now prints the generated ntfy topic at the end (the admin page never shows a saved address again) and the command to read the admin token.
 

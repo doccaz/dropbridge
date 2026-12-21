@@ -41,6 +41,24 @@ reset </dev/null
 out=$(DROPBRIDGE_AWS_REGION=us-test-9 DROPBRIDGE_AWS_NAME=other DROPBRIDGE_AWS_SSH_CIDR=none "$aws_dir/launch.sh" --dry-run 2>&1)
 check "settings are read from the environment" bash -c 'grep -q "\"other\" in us-test-9" <<<"$1" && grep -q "SSH from: none" <<<"$1"' _ "$out"
 
+# --- command-line options ---------------------------------------------------------------------------------------
+reset </dev/null
+out=$("$aws_dir/launch.sh" --dry-run --disk-gb 120 --instance-type m7i.large --name acme --region us-test-9 --ssh-cidr 198.51.100.0/24 --version 0.9.0 2>&1)
+check "options set the plan" bash -c 'grep -q "m7i.large" <<<"$1" && grep -q "120 GB" <<<"$1" && grep -q "\"acme\" in us-test-9" <<<"$1" && grep -q "SSH from: 198.51.100.0/24" <<<"$1" && grep -q "dropbridge:0.9.0" <<<"$1"' _ "$out"
+out=$(DROPBRIDGE_AWS_DISK_GB=50 "$aws_dir/launch.sh" --dry-run --disk-gb=75 2>&1)
+check "an option wins over its environment variable (and --flag=value works)" grep -q "75 GB" <<<"$out"
+out=$(DROPBRIDGE_AWS_DISK_GB=50 "$aws_dir/launch.sh" --dry-run 2>&1)
+check "the environment variable still works without the option" grep -q "50 GB" <<<"$out"
+out=$("$aws_dir/launch.sh" --dry-run --ntfy 2>&1)
+check "--ntfy is accepted" grep -q "a generated ntfy.sh topic" <<<"$out"
+for bad in "--disk-gb abc" "--disk-gb" "--no-such-flag x" "--region" "stray-word" "--name Bad_Name"; do
+  reset </dev/null
+  # shellcheck disable=SC2086
+  "$aws_dir/launch.sh" --dry-run $bad >/dev/null 2>&1; check "rejects: launch.sh $bad" test $? != 0
+done
+"$aws_dir/launch.sh" --help 2>&1 | grep -q -- "--disk-gb"; check "--help lists the options" test $? = 0
+check "--help changes nothing in AWS" bash -c '! grep -E "'"$mutating"'" "$1"' _ "$STUB_LOG"
+
 # --- teardown.sh ------------------------------------------------------------------------------------------------
 shared() {
   cat <<'INV'
@@ -77,6 +95,11 @@ check "a CloudFront distribution with another tag is skipped" bash -c 'grep -q "
 check "CloudFront is disabled before it is deleted" bash -c 'a=$(grep -n "update-distribution" "$1" | head -1 | cut -d: -f1); b=$(grep -n "delete-distribution" "$1" | head -1 | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$STUB_LOG"
 check "the instance goes before the network" bash -c 'a=$(grep -n "terminate-instances" "$1" | head -1 | cut -d: -f1); b=$(grep -n "delete-vpc" "$1" | head -1 | cut -d: -f1); [ "$a" -lt "$b" ]' _ "$STUB_LOG"
 
+reset < <(shared)
+"$aws_dir/teardown.sh" --name alpha --region us-test-9 --yes >/dev/null 2>&1
+check "teardown takes --name and --region as options" bash -c '! grep -q " vpc-a " "$1" && grep -q " vpc-b " "$1" && grep -q "^\[us-test-9\]" "$2"' _ "$STUB_INV" "$STUB_LOG"
+"$aws_dir/teardown.sh" --name=nosuch --list >/dev/null 2>&1; check "teardown --name=VALUE works" test $? = 0
+for bad in "--bogus" "--name" "stray"; do "$aws_dir/teardown.sh" $bad >/dev/null 2>&1; check "teardown rejects: $bad" test $? != 0; done
 reset < <(shared)
 DROPBRIDGE_AWS_NAME=alpha "$aws_dir/teardown.sh" </dev/null >/dev/null 2>&1; rc=$?
 check "without a terminal and without --yes nothing is deleted" bash -c '[ "$1" != 0 ] && ! grep -E "'"$mutating"'" "$2"' _ "$rc" "$STUB_LOG"

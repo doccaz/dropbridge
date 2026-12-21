@@ -29,24 +29,29 @@ The public address is set in dropbridge after it starts, so the links the admin 
 
 ## Settings
 
-All optional; set them as environment variables.
+All optional. Each setting is a command-line option and an environment variable; the option wins, and the variable is
+the default. `launch.sh --help` lists the options, for example:
 
-| Variable | Default | |
+    deploy/aws/launch.sh --name acme --region eu-west-1 --instance-type m7i.large --disk-gb 200 --ntfy
+
+`teardown.sh` takes `--name` and `--region`, `admin.sh` takes `--name`, `--region` and `--admin-port`.
+
+| Variable (option) | Default | |
 | --- | --- | --- |
-| `DROPBRIDGE_AWS_NAME` | `dropbridge` | Deployment name (lowercase, digits, dashes). Every resource is tagged `dropbridge:deployment=<name>`, and the scripts act only on that tag. Use different names to run several deployments. |
-| `DROPBRIDGE_AWS_REGION` | `AWS_REGION`, `AWS_DEFAULT_REGION`, or the profile's region | |
-| `DROPBRIDGE_AWS_INSTANCE_TYPE` | `t4g.small` | |
-| `DROPBRIDGE_AWS_DISK_GB` | `30` | Root volume, 8 to 16000. |
-| `DROPBRIDGE_AWS_VERSION` | `latest` | dropbridge image tag; `latest` follows releases, `0.9.0` pins one. |
-| `DROPBRIDGE_AWS_VPC_CIDR` | `10.77.0.0/24` | |
-| `DROPBRIDGE_AWS_SSH_CIDR` | your current public address | A CIDR, or `none`. `launch.sh` needs SSH to finish the setup, so `none` is for later: `admin.sh` opens it again for your address. |
-| `DROPBRIDGE_AWS_OWNER` | the name in your AWS identity | Value of the `Owner` tag. |
-| `DROPBRIDGE_NOTIFY_URL` | none | Notification webhook (Slack, Discord, ntfy, JSON), configured after boot through the admin API. |
-| `DROPBRIDGE_AWS_NTFY` | `0` | `1` generates a random [ntfy.sh](https://ntfy.sh) topic instead. `launch.sh` prints it at the end (the admin page never shows it again); subscribe to it in the ntfy app. |
-| `DROPBRIDGE_AWS_DRY_RUN` | `0` | Same as `--dry-run`. |
-| `DROPBRIDGE_AWS_ADMIN_PORT` | `8081` | Local port used by `admin.sh`. |
+| `DROPBRIDGE_AWS_NAME` (`--name`) | `dropbridge` | Deployment name (lowercase, digits, dashes). Every resource is tagged `dropbridge:deployment=<name>`, and the scripts act only on that tag. Use different names to run several deployments. |
+| `DROPBRIDGE_AWS_REGION` (`--region`) | `AWS_REGION`, `AWS_DEFAULT_REGION`, or the profile's region | |
+| `DROPBRIDGE_AWS_INSTANCE_TYPE` (`--instance-type`) | `t4g.small` | |
+| `DROPBRIDGE_AWS_DISK_GB` (`--disk-gb`) | `30` | Root volume, 8 to 16000. |
+| `DROPBRIDGE_AWS_VERSION` (`--version`) | `latest` | dropbridge image tag; `latest` follows releases, `0.9.0` pins one. |
+| `DROPBRIDGE_AWS_VPC_CIDR` (`--vpc-cidr`) | `10.77.0.0/24` | |
+| `DROPBRIDGE_AWS_SSH_CIDR` (`--ssh-cidr`) | your current public address | A CIDR, or `none`. `launch.sh` needs SSH to finish the setup, so `none` is for later: `admin.sh` opens it again for your address. |
+| `DROPBRIDGE_AWS_OWNER` (`--owner`) | the name in your AWS identity | Value of the `Owner` tag. |
+| `DROPBRIDGE_NOTIFY_URL` (`--notify-url`) | none | Notification webhook (Slack, Discord, ntfy, JSON), configured after boot through the admin API. |
+| `DROPBRIDGE_AWS_NTFY` (`--ntfy`) | `0` | `1` generates a random [ntfy.sh](https://ntfy.sh) topic instead. `launch.sh` prints it at the end (the admin page never shows it again); subscribe to it in the ntfy app. |
+| `DROPBRIDGE_AWS_DRY_RUN` (`--dry-run`) | `0` | Same as `--dry-run`. |
+| `DROPBRIDGE_AWS_ADMIN_PORT` (`--admin-port`) | `8081` | Local port used by `admin.sh`. |
 
-Example: `DROPBRIDGE_AWS_NAME=acme DROPBRIDGE_AWS_REGION=eu-west-1 DROPBRIDGE_AWS_NTFY=1 deploy/aws/launch.sh`
+The webhook address is a secret: an option such as `--notify-url` shows in the process list and your shell history, so prefer the `DROPBRIDGE_NOTIFY_URL` variable for that one.
 
 ## Where things are kept
 

@@ -7,33 +7,39 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat <<'USAGE'
-Usage: launch.sh [--dry-run]
+Usage: launch.sh [options]
 
 Creates an isolated VPC, one EC2 instance running dropbridge and Caddy, an Elastic IP and a CloudFront
 distribution (the HTTPS front, with an AWS-managed certificate). Everything is tagged dropbridge:deployment=<name>.
 Credentials come from the AWS CLI environment (AWS_PROFILE, AWS_ACCESS_KEY_ID, ...).
 
-Settings (all optional):
-  DROPBRIDGE_AWS_NAME           deployment name, lowercase (default: dropbridge)
-  DROPBRIDGE_AWS_REGION         region (default: AWS_REGION, AWS_DEFAULT_REGION or the profile's region)
-  DROPBRIDGE_AWS_INSTANCE_TYPE  default: t4g.small (arm64 and x86_64 types both work)
-  DROPBRIDGE_AWS_DISK_GB        root volume size, gp3 (default: 30; uploads live here)
-  DROPBRIDGE_AWS_VERSION        dropbridge image tag (default: latest, which follows releases)
-  DROPBRIDGE_AWS_VPC_CIDR       default: 10.77.0.0/24
-  DROPBRIDGE_AWS_SSH_CIDR       who may SSH in: a CIDR, or "none" (default: your current public address)
-  DROPBRIDGE_AWS_OWNER          value of the Owner tag (default: the name in your AWS identity)
-  DROPBRIDGE_NOTIFY_URL         notification webhook to configure after boot (Slack, Discord, ntfy, JSON)
-  DROPBRIDGE_AWS_NTFY=1         generate a random ntfy.sh topic instead (written to the state directory)
-  DROPBRIDGE_AWS_DRY_RUN=1      same as --dry-run: check everything, print the plan, create nothing
+Options (each also has an environment variable, used when the option is not given; the option wins):
+  --name NAME            deployment name, lowercase (DROPBRIDGE_AWS_NAME, default: dropbridge)
+  --region REGION        (DROPBRIDGE_AWS_REGION, then AWS_REGION, AWS_DEFAULT_REGION, the profile's region)
+  --instance-type TYPE   (DROPBRIDGE_AWS_INSTANCE_TYPE, default: t4g.small; arm64 and x86_64 types both work)
+  --disk-gb GB           root volume size, gp3, 8 to 16000; uploads live here (DROPBRIDGE_AWS_DISK_GB, default: 30)
+  --version TAG          dropbridge image tag (DROPBRIDGE_AWS_VERSION, default: latest, which follows releases)
+  --ssh-cidr CIDR|none   who may SSH in (DROPBRIDGE_AWS_SSH_CIDR, default: your current public address)
+  --vpc-cidr CIDR        (DROPBRIDGE_AWS_VPC_CIDR, default: 10.77.0.0/24)
+  --owner NAME           value of the Owner tag (DROPBRIDGE_AWS_OWNER, default: the name in your AWS identity)
+  --ntfy                 generate a random ntfy.sh topic and print it at the end (DROPBRIDGE_AWS_NTFY=1)
+  --notify-url URL       notification webhook (Slack, Discord, ntfy, JSON), set after boot. It is a secret, and an
+                         option shows in the process list and shell history: prefer DROPBRIDGE_NOTIFY_URL
+  --dry-run              check everything, print the plan, create nothing (DROPBRIDGE_AWS_DRY_RUN=1)
+  -h, --help             this text
 USAGE
 }
 
+LAUNCH_FLAGS="--name --region --instance-type --disk-gb --version --ssh-cidr --vpc-cidr --owner --notify-url"
 DRY=${DROPBRIDGE_AWS_DRY_RUN:-0}
-for a in "$@"; do
-  case $a in
-    --dry-run) DRY=1 ;;
+while [ $# -gt 0 ]; do
+  case $1 in
     -h | --help) usage; exit 0 ;;
-    *) usage >&2; die "unknown argument: $a" ;;
+    --dry-run) DRY=1; shift ;;
+    --ntfy) export DROPBRIDGE_AWS_NTFY=1; shift ;;
+    --*=*) apply_flag "${1%%=*}" "${1#*=}" "$LAUNCH_FLAGS"; shift ;;
+    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "$LAUNCH_FLAGS"; shift 2 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
   esac
 done
 
