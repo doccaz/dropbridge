@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# A stand-in for the AWS CLI, used only by test.sh. It keeps a tiny inventory in $STUB_INV (one resource per line:
+# "<type> <id> <deployment> [extra]") and logs every call to $STUB_LOG. Like the real API it filters by the
+# tag filter in the arguments; if a script forgets the filter, it gets everything back.
+set -u
+echo "$*" >>"$STUB_LOG"
+args=" $* "
+inv() { grep -v '^$' "$STUB_INV" 2>/dev/null || true; }
+dep=
+if [[ $args =~ Name=tag:dropbridge:deployment,Values=([a-z0-9-]+) ]]; then dep=${BASH_REMATCH[1]}; fi
+pick() { # type -> ids, filtered by deployment tag and, for instances, by state
+  inv | while read -r t id d extra; do
+    [ "$t" = "$1" ] || continue
+    [ -z "$dep" ] || [ "$d" = "$dep" ] || continue
+    if [ "$1" = instance ] && [[ $args == *instance-state-name* ]] && [ "${extra:-}" = terminated ]; then continue; fi
+    if [ "$1" = igw ]; then printf '%s\t%s\n' "$id" "${extra:-}"; else echo "$id"; fi
+  done
+}
+drop() { local f; f=$(grep -v " $1 " "$STUB_INV" || true); printf '%s\n' "$f" >"$STUB_INV"; }
+
+case "$1 ${2:-}" in
+  "configure get") echo eu-test-1 ;;
+  "sts get-caller-identity") if [[ $args == *Account* ]]; then echo 111122223333; else echo arn:aws:sts::111122223333:assumed-role/Role/tester; fi ;;
+  "ec2 describe-instance-types") echo arm64 ;;
+  "ssm get-parameter") echo ami-0123456789 ;;
+  "ec2 describe-managed-prefix-lists") echo pl-0123456789 ;;
+  "ec2 describe-vpcs") pick vpc | paste -sd'\t' ;;
+  "ec2 describe-instances") pick instance | paste -sd'\t' ;;
+  "ec2 describe-addresses") pick eip | paste -sd'\t' ;;
+  "ec2 describe-key-pairs") pick key | paste -sd'\t' ;;
+  "ec2 describe-security-groups") pick sg | paste -sd'\t' ;;
+  "ec2 describe-subnets") pick subnet | paste -sd'\t' ;;
+  "ec2 describe-route-tables") pick rt | paste -sd'\t' ;;
+  "ec2 describe-internet-gateways") pick igw ;;
+  "cloudfront list-distributions")
+    name=$(sed -n "s/.*Comment=='dropbridge:\([a-z0-9-]*\)'.*/\1/p" <<<"$args")
+    inv | while read -r t id d extra; do [ "$t" = cf ] && [ "$d" = "$name" ] && printf '%s\tarn:cf:%s\n' "$id" "$id"; done ;;
+  "cloudfront list-tags-for-resource")
+    id=${args##*--resource arn:cf:}; id=${id%% *}
+    inv | while read -r t i d extra; do [ "$t" = cf ] && [ "$i" = "$id" ] && echo "${extra:-$d}"; done ;;
+  "cloudfront get-distribution-config") if [[ $args == *ETag* ]]; then echo ETAG1; else echo '{"Enabled": true, "Comment": "x"}'; fi ;;
+  "ec2 terminate-instances") drop "$4" ;;
+  "ec2 release-address") drop "$4" ;;
+  "ec2 delete-key-pair") drop "$4" ;;
+  "ec2 delete-security-group") drop "$4" ;;
+  "ec2 delete-subnet") drop "$4" ;;
+  "ec2 delete-route-table") drop "$4" ;;
+  "ec2 delete-internet-gateway") drop "$4" ;;
+  "ec2 delete-vpc") drop "$4" ;;
+  "cloudfront delete-distribution") drop "$4" ;;
+  *) : ;;
+esac
+exit 0

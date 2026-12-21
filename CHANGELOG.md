@@ -3,6 +3,17 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
+## [Unreleased]
+
+### Added
+- **`deploy/aws`**: scripts to launch a temporary dropbridge on AWS EC2 and remove it again, with nothing to edit: set
+  `DROPBRIDGE_AWS_*` variables (all optional) and your usual AWS CLI credentials. `launch.sh` builds an isolated VPC, one
+  instance (dropbridge and Caddy) and a CloudFront distribution, so customers get HTTPS on an AWS-managed name without a
+  domain; the origin only accepts CloudFront and a secret header. `launch.sh --dry-run` checks everything and creates nothing,
+  `admin.sh` opens the admin tunnel (and updates the SSH rule to your current address), and `teardown.sh` deletes one
+  deployment by its tag after showing what it found. Keys and tokens are kept outside the repository, under
+  `$XDG_STATE_HOME/dropbridge-aws/<name>`. Tested in CI with a stand-in AWS CLI, including that other deployments are untouched.
+
 ## [0.9.0] - 2026-12-18
 
 Set up notifications from the admin page, with no restart and no environment variable. There is no schema change.

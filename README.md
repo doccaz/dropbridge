@@ -129,6 +129,14 @@ and `persistence.shares.existingClaim` to share an existing NFS or CSI volume.
 In every case, point the tunnel's public hostname at the app's public port (`http://dropbridge:8080` in compose,
 `http://localhost:8080` in the pod).
 
+**AWS (temporary deployments)**: [deploy/aws](deploy/aws/README.md) has scripts that launch dropbridge on EC2 behind CloudFront
+(HTTPS with an AWS-managed certificate, no domain needed) and remove it again, configured with environment variables:
+
+    aws sso login --profile myprofile && export AWS_PROFILE=myprofile
+    deploy/aws/launch.sh --dry-run      # checks everything and prints the plan, creates nothing
+    deploy/aws/launch.sh
+    deploy/aws/teardown.sh
+
 ## The admin page through the tunnel (optional)
 
 The admin page is meant for loopback. To reach it from anywhere, put it behind **Cloudflare Access** first: the admin can

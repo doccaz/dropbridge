@@ -21,6 +21,13 @@ jobs:
       - run: go test -race ./...
       - run: helm lint deploy/helm/dropbridge --set cloudflared.token=lint
 
+  aws-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x -P SCRIPTDIR -S warning deploy/aws/*.sh deploy/aws/test/test.sh deploy/aws/test/aws deploy/aws/test/curl
+      - run: deploy/aws/test/test.sh
+
   image:
     needs: test
     runs-on: ubuntu-latest

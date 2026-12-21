@@ -1,0 +1,6 @@
+# Per-deployment state (keys, tokens) lives under $XDG_STATE_HOME, never here. This is a backstop.
+*.pem
+*.env
+admin-token*
+ntfy-url*
+state*
