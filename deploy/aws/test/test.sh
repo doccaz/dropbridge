@@ -59,6 +59,16 @@ done
 "$aws_dir/launch.sh" --help 2>&1 | grep -q -- "--disk-gb"; check "--help lists the options" test $? = 0
 check "--help changes nothing in AWS" bash -c '! grep -E "'"$mutating"'" "$1"' _ "$STUB_LOG"
 
+reset </dev/null
+AWS_ACCESS_KEY_ID=stale AWS_SECRET_ACCESS_KEY=stale AWS_SESSION_TOKEN=stale "$aws_dir/launch.sh" --dry-run --profile myprofile >/dev/null 2>"$W/err"
+check "--profile is used and beats stale credentials in the environment" bash -c 'grep -q "|myprofile|\]" "$1" && ! grep -q "keys" "$1" && grep -q "ignoring the AWS_ACCESS_KEY_ID" "$2"' _ "$STUB_LOG" "$W/err"
+reset </dev/null
+AWS_ACCESS_KEY_ID=stale "$aws_dir/launch.sh" --dry-run >/dev/null 2>&1
+check "without --profile the environment is left alone" grep -q "|keys\]" "$STUB_LOG"
+out=$("$aws_dir/launch.sh" --dry-run --name B3 2>&1); rc=$?
+check "an uppercase name is refused with a helpful suggestion" bash -c '[ "$1" != 0 ] && grep -q "for example \"b3\"" <<<"$2" && grep -q -- "--name" <<<"$2"' _ "$rc" "$out"
+"$aws_dir/teardown.sh" --profile p --name nosuch --list >/dev/null 2>&1; check "teardown accepts --profile" test $? = 0
+
 # --- teardown.sh ------------------------------------------------------------------------------------------------
 shared() {
   cat <<'INV'
@@ -97,7 +107,7 @@ check "the instance goes before the network" bash -c 'a=$(grep -n "terminate-ins
 
 reset < <(shared)
 "$aws_dir/teardown.sh" --name alpha --region us-test-9 --yes >/dev/null 2>&1
-check "teardown takes --name and --region as options" bash -c '! grep -q " vpc-a " "$1" && grep -q " vpc-b " "$1" && grep -q "^\[us-test-9\]" "$2"' _ "$STUB_INV" "$STUB_LOG"
+check "teardown takes --name and --region as options" bash -c '! grep -q " vpc-a " "$1" && grep -q " vpc-b " "$1" && grep -q "^\[us-test-9|" "$2"' _ "$STUB_INV" "$STUB_LOG"
 "$aws_dir/teardown.sh" --name=nosuch --list >/dev/null 2>&1; check "teardown --name=VALUE works" test $? = 0
 for bad in "--bogus" "--name" "stray"; do "$aws_dir/teardown.sh" $bad >/dev/null 2>&1; check "teardown rejects: $bad" test $? != 0; done
 reset < <(shared)

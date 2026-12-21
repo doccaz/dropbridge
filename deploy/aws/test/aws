@@ -3,7 +3,7 @@
 # "<type> <id> <deployment> [extra]") and logs every call to $STUB_LOG. Like the real API it filters by the
 # tag filter in the arguments; if a script forgets the filter, it gets everything back.
 set -u
-echo "[${AWS_REGION:-}] $*" >>"$STUB_LOG"
+echo "[${AWS_REGION:-}|${AWS_PROFILE:-}|${AWS_ACCESS_KEY_ID:+keys}] $*" >>"$STUB_LOG"
 args=" $* "
 inv() { grep -v '^$' "$STUB_INV" 2>/dev/null || true; }
 dep=

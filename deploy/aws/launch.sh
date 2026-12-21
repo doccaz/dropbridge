@@ -14,6 +14,8 @@ distribution (the HTTPS front, with an AWS-managed certificate). Everything is t
 Credentials come from the AWS CLI environment (AWS_PROFILE, AWS_ACCESS_KEY_ID, ...).
 
 Options (each also has an environment variable, used when the option is not given; the option wins):
+  --profile NAME         AWS CLI profile to use; wins over AWS_ACCESS_KEY_ID & co. in your environment
+                         (DROPBRIDGE_AWS_PROFILE; otherwise the usual AWS_PROFILE and credentials apply)
   --name NAME            deployment name, lowercase (DROPBRIDGE_AWS_NAME, default: dropbridge)
   --region REGION        (DROPBRIDGE_AWS_REGION, then AWS_REGION, AWS_DEFAULT_REGION, the profile's region)
   --instance-type TYPE   (DROPBRIDGE_AWS_INSTANCE_TYPE, default: t4g.small; arm64 and x86_64 types both work)
@@ -30,7 +32,7 @@ Options (each also has an environment variable, used when the option is not give
 USAGE
 }
 
-LAUNCH_FLAGS="--name --region --instance-type --disk-gb --version --ssh-cidr --vpc-cidr --owner --notify-url"
+LAUNCH_FLAGS="--profile --name --region --instance-type --disk-gb --version --ssh-cidr --vpc-cidr --owner --notify-url"
 DRY=${DROPBRIDGE_AWS_DRY_RUN:-0}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -272,12 +274,16 @@ if [ "$NTFY_GENERATED" = 1 ]; then
 elif [ -n "$NOTIFY_URL" ]; then
   NOTIFY_LINE="  Notifications    address saved in $STATE_DIR/notify-url"
 fi
+# The commands to use later need the same options as this launch: a non-default name, and the profile.
+OPTS="--name $NAME --region $REGION"
+if [ -n "${DROPBRIDGE_AWS_PROFILE:-}" ]; then OPTS="--profile $DROPBRIDGE_AWS_PROFILE $OPTS"; fi
 cat <<DONE
 
 dropbridge "$NAME" is up.
   Public address   https://$CFDOMAIN   (links are built from it)
-  Admin            $here/admin.sh      (opens an SSH tunnel; then browse to http://localhost:8081)
+  Admin            $here/admin.sh $OPTS
+                   (opens an SSH tunnel; then browse to http://localhost:8081)
   Admin token      cat $STATE_DIR/admin-token
 $NOTIFY_LINE
-  Tear it down     DROPBRIDGE_AWS_NAME=$NAME $here/teardown.sh
+  Tear it down     $here/teardown.sh $OPTS
 DONE

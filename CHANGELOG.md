@@ -9,6 +9,8 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
 - **Command-line options for `deploy/aws`**: `--name`, `--region`, `--instance-type`, `--disk-gb`, `--version`, `--ssh-cidr`, `--vpc-cidr`, `--owner`, `--ntfy`, `--dry-run` for `launch.sh`, `--name` and `--region` for `teardown.sh`, and `--name`, `--region`, `--admin-port` for `admin.sh`. An option wins over its `DROPBRIDGE_AWS_*` variable, which still works as the default.
 
 ### Changed
+- **`deploy/aws`** has `--profile`, which wins over `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` left in the environment (the AWS CLI would use those, even expired); the credentials error now says which case applies. An invalid deployment name is explained, with a suggestion.
+- **`deploy/aws/launch.sh`** prints the `admin.sh` and `teardown.sh` commands with the profile, name and region of this launch, so they can be pasted as they are.
 - **`deploy/aws/launch.sh`** now prints the generated ntfy topic at the end (the admin page never shows a saved address again) and the command to read the admin token.
 
 ## [0.10.0] - 2026-12-21

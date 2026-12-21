@@ -11,8 +11,11 @@ deploy/aws/admin.sh              # opens the admin page on http://localhost:8081
 deploy/aws/teardown.sh           # shows what it found, asks you to type the name, deletes it
 ```
 
-You need the AWS CLI, `jq`, `ssh`, `curl` and `openssl`, and working AWS credentials in the usual way (`AWS_PROFILE`,
-`aws sso login`, access keys in the environment, ...). Nothing in the scripts is specific to an account or a region.
+You need the AWS CLI, `jq`, `ssh`, `curl` and `openssl`, and working AWS credentials. The simplest way is a profile:
+`aws sso login --profile myprofile`, then pass `--profile myprofile` to the scripts. An explicit `--profile` wins over any
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` left in your environment (the AWS CLI would otherwise
+prefer those, even when they are expired). Without `--profile` the usual AWS CLI rules apply (`AWS_PROFILE`, environment keys,
+the default profile). Nothing in the scripts is specific to an account or a region.
 
 ## What it builds
 
@@ -32,12 +35,13 @@ The public address is set in dropbridge after it starts, so the links the admin 
 All optional. Each setting is a command-line option and an environment variable; the option wins, and the variable is
 the default. `launch.sh --help` lists the options, for example:
 
-    deploy/aws/launch.sh --name acme --region eu-west-1 --instance-type m7i.large --disk-gb 200 --ntfy
+    deploy/aws/launch.sh --profile myprofile --name acme --region eu-west-1 --instance-type m7i.large --disk-gb 200 --ntfy
 
-`teardown.sh` takes `--name` and `--region`, `admin.sh` takes `--name`, `--region` and `--admin-port`.
+`teardown.sh` takes `--profile`, `--name` and `--region`; `admin.sh` takes `--profile`, `--name`, `--region` and `--admin-port`.
 
 | Variable (option) | Default | |
 | --- | --- | --- |
+| `DROPBRIDGE_AWS_PROFILE` (`--profile`) | the AWS CLI's usual choice | AWS CLI profile; see above. |
 | `DROPBRIDGE_AWS_NAME` (`--name`) | `dropbridge` | Deployment name (lowercase, digits, dashes). Every resource is tagged `dropbridge:deployment=<name>`, and the scripts act only on that tag. Use different names to run several deployments. |
 | `DROPBRIDGE_AWS_REGION` (`--region`) | `AWS_REGION`, `AWS_DEFAULT_REGION`, or the profile's region | |
 | `DROPBRIDGE_AWS_INSTANCE_TYPE` (`--instance-type`) | `t4g.small` | |

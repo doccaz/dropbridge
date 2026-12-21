@@ -11,7 +11,16 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required but not installe
 config() {
   export AWS_PAGER=""
   NAME=${DROPBRIDGE_AWS_NAME:-dropbridge}
-  [[ $NAME =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "DROPBRIDGE_AWS_NAME must be lowercase letters, digits and dashes (max 31)"
+  [[ $NAME =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] ||
+    die "the deployment name \"$NAME\" is not valid: use lowercase letters, digits and dashes, up to 31 (--name / DROPBRIDGE_AWS_NAME), for example \"$(printf '%s' "$NAME" | tr 'A-Z_' 'a-z-' | cut -c1-31)\""
+  # An explicit profile must win over credentials left in the environment, which the AWS CLI would otherwise prefer.
+  if [ -n "${DROPBRIDGE_AWS_PROFILE:-}" ]; then
+    export AWS_PROFILE=$DROPBRIDGE_AWS_PROFILE
+    if [ -n "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}${AWS_SESSION_TOKEN:-}" ]; then
+      echo "note: using profile $AWS_PROFILE; ignoring the AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN in your environment" >&2
+      unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+    fi
+  fi
   REGION=${DROPBRIDGE_AWS_REGION:-${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2>/dev/null || true)}}}
   [ -n "$REGION" ] || die "no AWS region: set DROPBRIDGE_AWS_REGION, AWS_REGION or a region in your AWS profile"
   export AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION
@@ -21,9 +30,11 @@ config() {
 
 # Fails early, and says what to do, when the credentials do not work.
 whoami_aws() {
-  local hint="Log in first, for example: aws sso login --profile <name>"
-  if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_PROFILE:-}" ]; then
-    hint="AWS_ACCESS_KEY_ID is set in your environment and takes precedence over AWS_PROFILE: unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN, or refresh them"
+  local hint="Log in first (for example: aws sso login --profile <name>) and pass --profile <name>"
+  if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -z "${DROPBRIDGE_AWS_PROFILE:-}" ]; then
+    hint="AWS_ACCESS_KEY_ID is set in your environment and takes precedence over any profile (it may be expired). Pass --profile <name> to use a profile instead, or unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN"
+  elif [ -z "${AWS_PROFILE:-}" ] && [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then
+    hint="No profile is selected. Pass --profile <name> (or set AWS_PROFILE), after: aws sso login --profile <name>"
   fi
   CALLER=$(aws sts get-caller-identity --query Arn --output text 2>&1) ||
     die "AWS credentials do not work ($(sed -n '/./{p;q}' <<<"$CALLER")). $hint"
@@ -59,6 +70,7 @@ apply_flag() {
     --owner) var=DROPBRIDGE_AWS_OWNER ;;
     --notify-url) var=DROPBRIDGE_NOTIFY_URL ;;
     --admin-port) var=DROPBRIDGE_AWS_ADMIN_PORT ;;
+    --profile) var=DROPBRIDGE_AWS_PROFILE ;;
     *) die "unknown option: $flag" ;;
   esac
   export "$var=$val"

@@ -8,7 +8,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat <<'USAGE'
-Usage: admin.sh [--name NAME] [--region REGION] [--admin-port PORT]
+Usage: admin.sh [--profile PROFILE] [--name NAME] [--region REGION] [--admin-port PORT]
 
 Opens the admin tunnel of the deployment launch.sh made on this machine. Each option has a variable that is used when
 the option is not given: DROPBRIDGE_AWS_NAME (default: dropbridge), DROPBRIDGE_AWS_REGION, DROPBRIDGE_AWS_ADMIN_PORT
@@ -19,8 +19,8 @@ USAGE
 while [ $# -gt 0 ]; do
   case $1 in
     -h | --help) usage; exit 0 ;;
-    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--name --region --admin-port"; shift ;;
-    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--name --region --admin-port"; shift 2 ;;
+    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--profile --name --region --admin-port"; shift ;;
+    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--profile --name --region --admin-port"; shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
 done

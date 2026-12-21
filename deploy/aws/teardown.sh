@@ -9,12 +9,13 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat <<'USAGE'
-Usage: teardown.sh [--name NAME] [--region REGION] [--yes] [--list]
+Usage: teardown.sh [--profile PROFILE] [--name NAME] [--region REGION] [--yes] [--list]
 
 Deletes the deployment NAME in REGION: CloudFront distribution, instance, Elastic IP, key pair, security group, subnet,
 route table, internet gateway, VPC. It prints what it found and asks you to type the name before deleting.
 Uploaded files on the instance are deleted with it: copy them off first.
 
+  --profile NAME   AWS CLI profile to use (DROPBRIDGE_AWS_PROFILE); wins over AWS_ACCESS_KEY_ID & co.
   --name NAME      the deployment (DROPBRIDGE_AWS_NAME, default: dropbridge)
   --region REGION  (DROPBRIDGE_AWS_REGION, then AWS_REGION, AWS_DEFAULT_REGION, the profile's region)
   --yes            do not ask (for scripts)
@@ -31,8 +32,8 @@ while [ $# -gt 0 ]; do
     -h | --help) usage; exit 0 ;;
     --yes) YES=1; shift ;;
     --list | --dry-run) LIST=1; shift ;;
-    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--name --region"; shift ;;
-    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--name --region"; shift 2 ;;
+    --*=*) apply_flag "${1%%=*}" "${1#*=}" "--profile --name --region"; shift ;;
+    --*) [ $# -ge 2 ] || die "$1 needs a value"; apply_flag "$1" "$2" "--profile --name --region"; shift 2 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
 done
