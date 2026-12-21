@@ -3,7 +3,9 @@
 All notable changes to dropbridge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [semantic versioning](https://semver.org/) while it is below 1.0: a minor release may change behaviour.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-21
+
+Launch a temporary dropbridge on AWS with a few environment variables. The application itself is unchanged and there is no schema change.
 
 ### Added
 - **`deploy/aws`**: scripts to launch a temporary dropbridge on AWS EC2 and remove it again, with nothing to edit: set
