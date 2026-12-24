@@ -5,13 +5,21 @@ project uses [semantic versioning](https://semver.org/) while it is below 1.0: a
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+Download notifications, and command-line options for `deploy/aws`. No schema change.
+
 ### Added
+- **Download notifications**: the webhook is told when a customer downloads files (single file, direct link or ZIP), gathered into one message per link like uploads.
 - **Command-line options for `deploy/aws`**: `--name`, `--region`, `--instance-type`, `--disk-gb`, `--version`, `--ssh-cidr`, `--vpc-cidr`, `--owner`, `--ntfy`, `--dry-run` for `launch.sh`, `--name` and `--region` for `teardown.sh`, and `--name`, `--region`, `--admin-port` for `admin.sh`. An option wins over its `DROPBRIDGE_AWS_*` variable, which still works as the default.
 
 ### Changed
 - **`deploy/aws`** has `--profile`, which wins over `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` left in the environment (the AWS CLI would use those, even expired); the credentials error now says which case applies. An invalid deployment name is explained, with a suggestion.
 - **`deploy/aws/launch.sh`** prints the `admin.sh` and `teardown.sh` commands with the profile, name and region of this launch, so they can be pasted as they are.
 - **`deploy/aws/launch.sh`** now prints the generated ntfy topic at the end (the admin page never shows a saved address again) and the command to read the admin token.
+
+### Fixed
+- A `HEAD` request for a file is no longer recorded in the activity log as a download.
 
 ## [0.10.0] - 2026-12-21
 

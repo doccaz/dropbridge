@@ -193,6 +193,12 @@ func headers(next http.Handler) http.Handler {
 	})
 }
 
+// downloaded records that a customer took something, in the activity log and as a notification.
+func (p *public) downloaded(r *http.Request, l store.Link, event, detail, name string, bytes int64) {
+	p.audit(r, l.ID, event, detail, bytes)
+	p.Notify.Notify(notify.Event{Kind: notify.Download, LinkID: l.ID, Link: l.Label, Names: []string{name}, Count: 1, Bytes: bytes})
+}
+
 // ---- client identity and sessions -------------------------------------------------
 
 func (p *public) clientIP(r *http.Request) string {
@@ -509,8 +515,8 @@ func (p *public) download(w http.ResponseWriter, r *http.Request, s *session) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 	// parallel downloads fetch many ranges of one file: record only the request that starts at byte 0
-	if rg := r.Header.Get("Range"); rg == "" || strings.HasPrefix(rg, "bytes=0-") {
-		p.audit(r, s.link.ID, "download", rel, st.Size())
+	if rg := r.Header.Get("Range"); r.Method == http.MethodGet && (rg == "" || strings.HasPrefix(rg, "bytes=0-")) {
+		p.downloaded(r, s.link, "download", rel, rel, st.Size())
 	}
 	http.ServeContent(throttledWriter{w, s.lim.Writer(r.Context(), w)}, r, name, st.ModTime(), f)
 }

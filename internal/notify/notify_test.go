@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -296,5 +298,32 @@ func TestNamesAreCleanedAndShortened(t *testing.T) {
 		if len([]rune(out)) > 81 {
 			t.Errorf("%d runes", len([]rune(out)))
 		}
+	}
+}
+
+func TestDownloadsAndUploadsOfOneLinkAreSeparateMessages(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got = append(got, string(b))
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	n, err := New(Config{URL: srv.URL, Format: "ntfy", Window: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Notify(Event{Kind: Upload, LinkID: 1, Link: "ACME", Names: []string{"in.txt"}, Count: 1, Bytes: 5})
+	n.Notify(Event{Kind: Download, LinkID: 1, Link: "ACME", Names: []string{"a.txt"}, Count: 1, Bytes: 1})
+	n.Notify(Event{Kind: Download, LinkID: 1, Link: "ACME", Names: []string{"b.txt"}, Count: 1, Bytes: 2})
+	n.Close(5 * time.Second)
+	mu.Lock()
+	defer mu.Unlock()
+	sort.Strings(got)
+	want := []string{`1 file (5 B) uploaded to "ACME": in.txt`, `2 files (3 B) downloaded from "ACME": a.txt, b.txt`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
 	}
 }

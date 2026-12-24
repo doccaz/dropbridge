@@ -350,7 +350,7 @@ export default {
   'adm.bandwidthHelp': 'Applies immediately to running transfers. Currently {x}.',
   'adm.bandwidthUpdated': 'Bandwidth limit updated.',
   'adm.notifications': 'Notifications',
-  'adm.notifyOn': 'On, sending to a {format} webhook: uploads (one message per batch), a link opened for the first time, a full quota, low disk space.',
+  'adm.notifyOn': 'On, sending to a {format} webhook: uploads and downloads (one message per batch), a link opened for the first time, a full quota, low disk space.',
   'adm.notifyTest': 'Send a test',
   'adm.notifySent': 'Test notification sent.',
   'adm.notifyOff': 'Off. Paste a Slack, Discord, ntfy or JSON webhook address below to turn it on.',

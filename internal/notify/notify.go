@@ -1,7 +1,7 @@
-// Package notify tells the administrator about things that happen: files arrived, a link was opened for the first
-// time, a quota or the disk is full. It posts to one webhook address (Slack, Discord, ntfy or a generic JSON
+// Package notify tells the administrator about things that happen: files arrived or were taken, a link was opened for
+// the first time, a quota or the disk is full. It posts to one webhook address (Slack, Discord, ntfy or a generic JSON
 // receiver) and is built so that it can never hurt a transfer: delivery is asynchronous, the queue is bounded and
-// drops when full, every attempt has a timeout, and a bulk upload becomes one message.
+// drops when full, every attempt has a timeout, and a bulk transfer becomes one message.
 //
 // The webhook address is a secret (Slack and Discord put the token in it). It is never returned, never logged and
 // never put in an error. The admin can change it at runtime through a Switch; the server keeps it in its settings
@@ -27,6 +27,7 @@ type Kind string
 
 const (
 	Upload    Kind = "upload"
+	Download  Kind = "download"
 	FirstOpen Kind = "first_open"
 	UsedUp    Kind = "used_up"
 	QuotaFull Kind = "quota_full"
@@ -40,7 +41,7 @@ type Event struct {
 	LinkID int64
 	Link   string   // the link's label
 	Detail string   // a share name (LowDisk)
-	Names  []string // file names (Upload); only the first few are shown
+	Names  []string // file names (Upload, Download); only the first few are shown
 	Count  int
 	Bytes  int64
 }
@@ -62,9 +63,15 @@ type Notifier struct {
 
 	mu      sync.Mutex
 	closed  bool
-	pending map[int64]*batch
+	pending map[batchKey]*batch
 	queue   chan Event
 	done    chan struct{}
+}
+
+// batchKey keeps what one link sent apart from what was taken from it.
+type batchKey struct {
+	link int64
+	kind Kind
 }
 
 type batch struct {
@@ -118,7 +125,7 @@ func New(c Config) (*Notifier, error) {
 	if c.Logf == nil {
 		c.Logf = func(string, ...any) {}
 	}
-	n := &Notifier{cfg: c, format: format, target: c.URL, pending: map[int64]*batch{}, queue: make(chan Event, c.Queue), done: make(chan struct{})}
+	n := &Notifier{cfg: c, format: format, target: c.URL, pending: map[batchKey]*batch{}, queue: make(chan Event, c.Queue), done: make(chan struct{})}
 	go n.run()
 	return n, nil
 }
@@ -131,7 +138,7 @@ func (n *Notifier) Describe() string {
 	return n.format
 }
 
-// Notify never blocks and never fails. Uploads are gathered per link for a short window and sent as one message.
+// Notify never blocks and never fails. Uploads and downloads are gathered per link for a short window and sent as one message.
 func (n *Notifier) Notify(e Event) {
 	if n == nil {
 		return
@@ -141,16 +148,16 @@ func (n *Notifier) Notify(e Event) {
 	if n.closed {
 		return
 	}
-	if e.Kind != Upload {
+	if e.Kind != Upload && e.Kind != Download {
 		n.enqueueLocked(e)
 		return
 	}
-	b := n.pending[e.LinkID]
+	key := batchKey{e.LinkID, e.Kind}
+	b := n.pending[key]
 	if b == nil {
-		b = &batch{ev: Event{Kind: Upload, LinkID: e.LinkID, Link: e.Link}}
-		id := e.LinkID
-		b.timer = time.AfterFunc(n.cfg.Window, func() { n.flush(id) })
-		n.pending[e.LinkID] = b
+		b = &batch{ev: Event{Kind: e.Kind, LinkID: e.LinkID, Link: e.Link}}
+		b.timer = time.AfterFunc(n.cfg.Window, func() { n.flush(key) })
+		n.pending[key] = b
 	}
 	b.ev.Count += max(e.Count, 1)
 	b.ev.Bytes += e.Bytes
@@ -161,11 +168,11 @@ func (n *Notifier) Notify(e Event) {
 	}
 }
 
-func (n *Notifier) flush(id int64) {
+func (n *Notifier) flush(key batchKey) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if b := n.pending[id]; b != nil {
-		delete(n.pending, id)
+	if b := n.pending[key]; b != nil {
+		delete(n.pending, key)
 		if !n.closed {
 			n.enqueueLocked(b.ev)
 		}
@@ -299,7 +306,7 @@ func label(e Event) string {
 // text is the human message; it contains no markup of its own, only cleaned customer text.
 func text(e Event) string {
 	switch e.Kind {
-	case Upload:
+	case Upload, Download:
 		var names []string
 		for _, n := range e.Names {
 			names = append(names, clean(n))
@@ -308,7 +315,11 @@ func text(e Event) string {
 		if e.Count > 1 {
 			what = fmt.Sprintf("%d files", e.Count)
 		}
-		msg := fmt.Sprintf("%s (%s) uploaded to %s", what, human(e.Bytes), label(e))
+		verb := "uploaded to"
+		if e.Kind == Download {
+			verb = "downloaded from"
+		}
+		msg := fmt.Sprintf("%s (%s) %s %s", what, human(e.Bytes), verb, label(e))
 		if len(names) > 0 {
 			msg += ": " + strings.Join(names, ", ")
 			if e.Count > len(names) {
@@ -348,7 +359,11 @@ func render(format string, e Event, now time.Time) ([]byte, map[string]string) {
 		b, _ := json.Marshal(map[string]any{"content": c, "allowed_mentions": map[string]any{"parse": []string{}}})
 		return b, map[string]string{"Content-Type": "application/json"}
 	case "ntfy":
-		return []byte(msg), map[string]string{"Content-Type": "text/plain; charset=utf-8", "Title": "dropbridge", "Tags": "inbox_tray"}
+		tag := "inbox_tray"
+		if e.Kind == Download {
+			tag = "outbox_tray"
+		}
+		return []byte(msg), map[string]string{"Content-Type": "text/plain; charset=utf-8", "Title": "dropbridge", "Tags": tag}
 	}
 	files := []string{}
 	for _, n := range e.Names {

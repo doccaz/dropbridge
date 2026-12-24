@@ -146,7 +146,7 @@ func (p *public) direct(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 	// a resumed download asks for later parts: record only the request that starts at byte 0, and not HEAD
 	if rg := r.Header.Get("Range"); r.Method == http.MethodGet && (rg == "" || strings.HasPrefix(rg, "bytes=0-")) {
-		p.audit(r, l.ID, "download_direct", rel, st.Size())
+		p.downloaded(r, l, "download_direct", rel, rel, st.Size())
 	}
 	lim := p.Throttle.Link(l.ID, l.RateKbps)
 	http.ServeContent(throttledWriter{w, lim.Writer(r.Context(), w)}, r, name, st.ModTime(), f)

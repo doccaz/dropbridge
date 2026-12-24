@@ -119,8 +119,8 @@ func (p *public) zipDownload(w http.ResponseWriter, r *http.Request, s *session)
 			return // headers are gone; closing the connection mid-stream makes the client see a failed download
 		}
 	}
-	if zw.Close() == nil {
-		p.audit(r, s.link.ID, "download_zip", dir, out.n)
+	if zw.Close() == nil && r.Method == http.MethodGet {
+		p.downloaded(r, s.link, "download_zip", dir, name+".zip", out.n)
 	}
 }
 

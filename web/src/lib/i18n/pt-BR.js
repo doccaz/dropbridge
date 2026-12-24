@@ -350,7 +350,7 @@ export default {
   'adm.bandwidthHelp': 'Vale imediatamente para as transferências em andamento. Atualmente: {x}.',
   'adm.bandwidthUpdated': 'Limite de largura de banda atualizado.',
   'adm.notifications': 'Notificações',
-  'adm.notifyOn': 'Ativadas, enviando para um webhook {format}: envios (uma mensagem por lote), um link aberto pela primeira vez, cota esgotada, pouco espaço em disco.',
+  'adm.notifyOn': 'Ativadas, enviando para um webhook {format}: envios e downloads (uma mensagem por lote), um link aberto pela primeira vez, cota esgotada, pouco espaço em disco.',
   'adm.notifyTest': 'Enviar um teste',
   'adm.notifySent': 'Notificação de teste enviada.',
   'adm.notifyOff': 'Desativadas. Cole abaixo o endereço de um webhook do Slack, Discord, ntfy ou JSON para ativar.',

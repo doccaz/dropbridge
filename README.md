@@ -237,7 +237,7 @@ make calls fail after a bounded time instead of waiting forever; the price is th
 
 ## Notifications
 
-Paste a webhook address in the admin page (**Notifications**), or set `DROPBRIDGE_NOTIFY_URL`, and dropbridge tells you when files arrive, when a link is opened for the first
+Paste a webhook address in the admin page (**Notifications**), or set `DROPBRIDGE_NOTIFY_URL`, and dropbridge tells you when files arrive or are downloaded, when a link is opened for the first
 time, when a link's upload quota is used up and when the disk is too full to accept uploads. Slack, Discord and
 [ntfy](https://ntfy.sh) addresses are recognised, anything else gets a small JSON document (`event`, `link`, `files`,
 `count`, `bytes`, `time`, `text`). The admin page shows whether it is on, saves or replaces the address without a restart,
@@ -254,7 +254,10 @@ turns it off, and has a **Send a test** button.
 - **File names come from customers**, so each format neutralises them: Slack text is escaped (no `<!channel>`), Discord
   messages disable all mentions, and control characters and line breaks are removed everywhere.
 - **It cannot slow a transfer**: delivery is asynchronous with a short timeout, the queue is bounded and drops when full, and
-  a folder of 500 files is one message (uploads are gathered for ten seconds per link). A restart sends what is waiting.
+  a folder of 500 files is one message (uploads and
+  downloads are each gathered for ten seconds per link). A restart sends what is waiting.
+- A single file or a direct link is announced when the download starts, a ZIP when it has been sent; a resumed part and a
+  preview are not announced.
 - "First opened" is remembered in the database, so it is announced once, also across restarts. "Quota full" and "disk low"
   are announced once each time the condition starts, not once per refused upload.
 
